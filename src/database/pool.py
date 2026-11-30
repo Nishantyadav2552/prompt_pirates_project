@@ -25,6 +25,8 @@ def create_pool(settings: Settings | None = None) -> ConnectionPool:
         max_size=config.db_pool_max_size,
         timeout=config.db_pool_timeout_seconds,
         kwargs={"row_factory": dict_row},
+        reconnect_timeout=30,
+        reconnect_failed=None,
         open=False,
     )
 
