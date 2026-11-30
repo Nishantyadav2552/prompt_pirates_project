@@ -18,7 +18,7 @@ from src.schemas import RetrievalTarget
 from .analysis import QueryAnalyzer
 from .citations import CitationResolver
 from .generation import GroundedGenerator, render_draft, validate_draft
-from .models import AnswerResponse, GroundedDraft, QueryPlan, QueryRequest
+from .models import AnswerResponse, GroundedDraft, QueryPlan, QueryRequest, SupportingEvidence
 from .state import QueryState
 
 
@@ -241,12 +241,23 @@ class QueryWorkflow:
             if missing_citations:
                 raise ValueError("trusted citation metadata is missing")
             used = [citations_by_evidence[item] for item in used_ids]
+            facts_by_id = {item.fact_id: item for item in state.get("facts", [])}
+            retrieved_by_id = {item.evidence_id: item for item in state.get("retrieved_evidence", [])}
+            supporting: list[SupportingEvidence] = []
+            for evidence_id in used_ids:
+                citation = citations_by_evidence[evidence_id]
+                if evidence_id in facts_by_id:
+                    fact = facts_by_id[evidence_id]
+                    supporting.append(SupportingEvidence(evidence_id=evidence_id, content_type="fact", content=f"{fact.original_metric_label}: {fact.original_value}", company_id=fact.company_id, pdf_pages=citation.pdf_pages))
+                elif evidence_id in retrieved_by_id:
+                    item = retrieved_by_id[evidence_id]
+                    supporting.append(SupportingEvidence(evidence_id=evidence_id, content_type=item.chunk.chunk_type, content=item.chunk.content, company_id=item.chunk.company_id, pdf_pages=citation.pdf_pages, table_id=item.chunk.table_id, asset_path=str(item.chunk.metadata.get("asset_path")) if item.chunk.metadata.get("asset_path") else None))
             answer = render_draft(state["draft"], {key: value.citation_id for key, value in citations_by_evidence.items()})
             missing = [_missing_label(item) for item in state.get("unresolved_targets", [])]
             status = "partial" if missing or state.get("system_errors") else "success"
             if missing:
                 answer += "\nNot found in the reports for: " + "; ".join(missing) + "."
-            return {"response": AnswerResponse(query_id=plan.query_id, status=status, answer=answer, citations=used, missing_targets=missing, system_errors=state.get("system_errors", []))}
+            return {"response": AnswerResponse(query_id=plan.query_id, status=status, answer=answer, citations=used, evidence=supporting, missing_targets=missing, system_errors=state.get("system_errors", []))}
         except Exception as exc:
             errors = [*state.get("system_errors", []), f"response_validation: {type(exc).__name__}: {exc}"]
             return {"response": AnswerResponse(query_id=plan.query_id, status="system_error", answer="Unable to complete the request due to a system failure.", system_errors=errors)}

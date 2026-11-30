@@ -203,6 +203,14 @@ class ChunkRepository:
         by_id = {row["parent_id"]: row for row in rows}
         return [by_id[parent_id] for parent_id in parent_ids if parent_id in by_id]
 
+    def list_children(self) -> list[dict[str, Any]]:
+        """Load the authoritative child corpus for derived BM25 construction."""
+
+        with self.pool.connection() as conn:
+            return conn.execute(
+                "SELECT * FROM child_chunks ORDER BY chunk_id"
+            ).fetchall()
+
 
 class TableRepository:
     def __init__(self, pool: ConnectionPool) -> None:

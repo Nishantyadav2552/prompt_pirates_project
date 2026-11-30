@@ -27,6 +27,9 @@ class Settings(BaseSettings):
     db_pool_min_size: int = Field(default=1, ge=1)
     db_pool_max_size: int = Field(default=5, ge=1)
     db_pool_timeout_seconds: float = Field(default=10.0, gt=0)
+    api_base_url: str = "http://127.0.0.1:8000"
+    chroma_collection_name: str = "annual_report_chunks"
+    enable_cross_encoder: bool = False
 
     @model_validator(mode="after")
     def validate_pool_bounds(self) -> "Settings":

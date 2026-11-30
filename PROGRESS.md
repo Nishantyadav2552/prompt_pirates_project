@@ -2,8 +2,8 @@
 
 ## Current status
 
-- Phase: Phase 6 — LangGraph query orchestration
-- Status: Complete with bounded routing and offline grounded-generation tests
+- Phase: Phase 7 — FastAPI and Streamlit integration
+- Status: Complete for working API/UI contracts; live three-report data validation remains
 - Last updated: 2026-11-30
 - Integration lead: Member 4
 
@@ -11,8 +11,8 @@
 
 | Requirement | Status | Evidence needed |
 |---|---|---|
-| R1: cited three-company comparison chart | Not started | One verified, comparable FY2025–26 metric for TCS, Infosys, HCLTech |
-| R2: grounded cited Q&A | Not started | Three answerable and two unanswerable verified demo questions |
+| R1: cited three-company comparison chart | Interface complete; data pending | One verified, comparable FY2025–26 metric for TCS, Infosys, HCLTech |
+| R2: grounded cited Q&A | Interface complete; demo evidence pending | Three answerable and two unanswerable verified demo questions |
 
 ## Iteration tracker
 
@@ -55,8 +55,8 @@
 
 ### Member 5 — API, UI, demo
 
-- [ ] Implement FastAPI contracts and Streamlit question/chart views.
-- [ ] Render Plotly values, fiscal year, unit, scope, and citations.
+- [x] Implement FastAPI contracts and Streamlit question/chart views.
+- [x] Render Plotly values, fiscal year, unit, scope, and citations.
 - [ ] Own end-to-end tests, README, `REPORT.md`, and demo rehearsal.
 
 ## Completed
@@ -75,6 +75,7 @@
 - [x] Completed bounded hybrid retrieval without implementing answer generation or LangGraph.
 - [x] Completed financial extraction, normalization, lookup and R1-ready comparison data without implementing UI or LangGraph.
 - [x] Completed bounded two-pipeline LangGraph orchestration without implementing API or UI.
+- [x] Completed functional FastAPI/Streamlit/Plotly integration for R1 and R2.
 
 ## Phase 1 implementation record
 
@@ -292,6 +293,49 @@
 - Live PostgreSQL/Chroma orchestration has not been exercised because populated indexes and `TEST_DATABASE_URL` are unavailable.
 - FastAPI, Streamlit and Plotly remain intentionally outside this phase.
 
+## Phase 7 API and UI integration record
+
+### Completed tasks
+
+- [x] Added FastAPI application factory and `/api/options`, `/api/comparison` and `/api/questions` endpoints while preserving root/health behavior.
+- [x] Added an R1 comparison service that uses only PostgreSQL metric lookup and deterministic compatibility validation; it never initializes the R2 workflow or an LLM.
+- [x] Added explicit `success`, `partial`, `empty` and `incompatible` comparison responses with missing-target details and citations.
+- [x] Added lazy production wiring for PostgreSQL, BM25, Chroma/BGE, reranking, parent lookup and LangGraph; heavy R2 services initialize only on the first question.
+- [x] Added R2 API output for answer status, trusted citations and supporting fact/text/table/visual evidence.
+- [x] Added a minimal Streamlit interface with three-company/metric/period/scope selection, Plotly comparison chart, natural-language question box, loading indicators, citations, evidence expanders and backend error states.
+- [x] Disabled cross-encoder loading by default for fast local demos while retaining the existing configurable reranker and RRF fallback.
+- [x] Added API/UI smoke tests proving endpoints invoke injected backend services and do not use hardcoded demo answers.
+
+### Run commands
+
+- API: `uvicorn main:app --reload`
+- UI: `streamlit run frontend/app.py`
+- Optional UI backend override: set `API_BASE_URL` before starting Streamlit.
+
+### Changed files
+
+- API: `src/api/models.py`, `src/api/services.py`, `src/api/runtime.py`, `src/api/routes.py`, `src/api/app.py`, `src/api/__init__.py`, `main.py`.
+- UI: `frontend/app.py`.
+- Runtime/supporting evidence: `src/settings.py`, `src/database/repositories.py`, `src/orchestration/models.py`, `src/orchestration/graph.py`.
+- Dependencies: `pyproject.toml`, `requirements.txt`.
+- Tests: `tests/test_api_ui_integration.py`.
+
+### Actual validation results
+
+- API/UI integration plus existing root/health smoke suite: **6 passed, 0 failed**.
+- Full `python -m pytest -q`: **73 passed, 1 skipped, 0 failed**.
+- `python -m compileall -q src scripts frontend main.py`: passed.
+- Skipped: live PostgreSQL integration because `TEST_DATABASE_URL` is not configured.
+- One non-blocking Starlette deprecation warning is emitted by the installed FastAPI `TestClient`/`httpx` combination.
+- No embedding/reranking downloads, external LLM calls or GPU tests were run.
+
+### Known limitations
+
+- The UI and endpoints are functionally tested with contract-compatible service fixtures; live PostgreSQL/Chroma end-to-end validation requires populated three-report data.
+- R1 cannot display a real three-company chart until comparable verified facts for all three companies are loaded.
+- R2's required three answerable and two unanswerable final demo questions still require complete report ingestion and evidence review.
+- The Streamlit interface intentionally prioritizes speed and clarity over visual polish.
+
 ## Blockers and risks
 
 - [ ] Assessor guide not supplied.
@@ -307,8 +351,8 @@
 
 - [x] Parsed artifact → chunking contract.
 - [ ] Child corpus → PostgreSQL/Chroma/BM25 version match (stable IDs implemented; live reconciliation pending).
-- [ ] PostgreSQL facts → cited R1 chart (comparison contract complete; three verified report facts and Plotly pending).
+- [ ] PostgreSQL facts → cited R1 chart (API/Plotly path complete; three verified live facts pending).
 - [x] Hybrid retrieval → grounded R2 response/refusal contract (real three-report demo evidence pending).
-- [ ] LangGraph → FastAPI → Streamlit end-to-end.
+- [x] LangGraph → FastAPI → Streamlit contract path (live populated-data smoke pending).
 - [ ] Three tested iteration commits plus final README/REPORT review.
 

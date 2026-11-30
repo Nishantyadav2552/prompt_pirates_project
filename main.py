@@ -1,27 +1,7 @@
-from fastapi import FastAPI, HTTPException
-from pydantic import BaseModel
-
-app = FastAPI(title="Simple FastAPI Server", version="0.1.0")
+from src.api import create_app
 
 
-class Item(BaseModel):
-    name: str
-    description: str | None = None
-    price: float
-
-
-items_db: dict[int, Item] = {}
-next_id = 1
-
-
-@app.get("/")
-def read_root():
-    return {"message": "Welcome to the FastAPI server"}
-
-
-@app.get("/health")
-def health_check():
-    return {"status": "ok"}
+app = create_app()
 
 
 if __name__ == "__main__":

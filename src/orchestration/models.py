@@ -36,11 +36,22 @@ class GroundedDraft(StrictModel):
     claims: list[GeneratedClaim] = Field(default_factory=list)
 
 
+class SupportingEvidence(StrictModel):
+    evidence_id: Identifier
+    content_type: Literal["fact", "text", "table", "visual"]
+    content: str = Field(min_length=1)
+    company_id: CompanyId
+    pdf_pages: list[int] = Field(min_length=1)
+    table_id: Identifier | None = None
+    asset_path: str | None = None
+
+
 class AnswerResponse(StrictModel):
     query_id: Identifier
     status: Literal["success", "partial", "not_found", "system_error"]
     answer: str = Field(min_length=1)
     citations: list[Citation] = Field(default_factory=list)
+    evidence: list[SupportingEvidence] = Field(default_factory=list)
     missing_targets: list[str] = Field(default_factory=list)
     system_errors: list[str] = Field(default_factory=list)
 
