@@ -3,7 +3,11 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from hashlib import sha256
+import json
 from pathlib import Path
+
+import pymupdf as fitz
 
 from psycopg_pool import ConnectionPool
 
@@ -47,6 +51,26 @@ class PreprocessingResult:
     docling: DoclingParseResult
 
 
+def preprocessing_fingerprint(
+    config: PreprocessingConfig, parser: DoclingParser
+) -> str:
+    """Fingerprint every option/version that can change parsed JSON content."""
+
+    payload = {
+        "contract": "parsed-document-v1",
+        "enable_docling": config.enable_docling,
+        "enable_ocr": config.enable_ocr,
+        "extract_visuals": config.extract_visuals,
+        "page_numbers": config.page_numbers,
+        "docling_config_hash": parser.config_hash,
+        "docling_version": parser.parser_version(),
+        "pymupdf_version": getattr(fitz, "VersionBind", "unknown"),
+    }
+    return sha256(
+        json.dumps(payload, sort_keys=True, default=str).encode("utf-8")
+    ).hexdigest()
+
+
 def parse_document(
     path: Path,
     metadata: DocumentRecordInput,
@@ -64,11 +88,12 @@ def parse_document(
         **options.docling_config,
     }
     parser = docling_parser or DoclingParser(config=parser_config)
-    paths = cache_paths(options.data_dir, loaded, parser.config_hash)
+    parser_config_hash = preprocessing_fingerprint(options, parser)
+    paths = cache_paths(options.data_dir, loaded, parser_config_hash)
     is_full_document = options.page_numbers is None
 
     if options.use_cache and is_full_document:
-        cached = load_parsed_cache(paths.parsed_json, loaded, parser.config_hash)
+        cached = load_parsed_cache(paths.parsed_json, loaded, parser_config_hash)
         if cached is not None:
             if options.persist_metadata:
                 if pool is None:
@@ -84,10 +109,11 @@ def parse_document(
 
     docling = None
     if options.enable_docling and options.use_cache and is_full_document:
-        docling = load_docling_cache(paths.docling_json, loaded.document_id, parser.config_hash)
+        docling = load_docling_cache(paths.docling_json, loaded.document_id, parser_config_hash)
     if docling is None:
         if options.enable_docling:
             docling = parser.parse(loaded, options.page_numbers)
+            docling.parser_config_hash = parser_config_hash
             if options.use_cache and is_full_document:
                 save_docling_cache(paths.docling_json, docling)
         else:
@@ -96,7 +122,7 @@ def parse_document(
                 document=None,
                 exported=None,
                 parser_version="disabled",
-                parser_config_hash=parser.config_hash,
+                parser_config_hash=parser_config_hash,
                 success=False,
                 error="Docling disabled by configuration",
             )

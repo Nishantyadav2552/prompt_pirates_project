@@ -36,11 +36,28 @@ def extract_financial_facts(
             continue
         definition = catalog.by_id[resolution.metric_id]
         period = normalize_period(candidate.financial_period) or normalize_period(document.document.report_year)
+        missing_metadata = []
+        if definition.expected_currency and candidate.currency is None:
+            missing_metadata.append("currency")
+        if definition.expected_unit and candidate.unit is None:
+            missing_metadata.append("unit")
+        if definition.expected_scale and candidate.scale is None:
+            missing_metadata.append("scale")
+        if missing_metadata:
+            rejected.append(
+                resolution.model_copy(
+                    update={
+                        "reason": "explicit source metadata is absent: "
+                        + ", ".join(missing_metadata)
+                    }
+                )
+            )
+            continue
         try:
             normalized = normalize_value(
                 candidate.original_value,
                 currency=candidate.currency,
-                unit=candidate.unit or definition.expected_unit,
+                unit=candidate.unit,
                 scale=candidate.scale,
                 target_scale=definition.expected_scale,
             )
@@ -53,7 +70,16 @@ def extract_financial_facts(
         if definition.expected_currency and normalized.currency and definition.expected_currency != normalized.currency:
             rejected.append(resolution.model_copy(update={"reason": "currency conflicts with metric definition"}))
             continue
-        status = "verified" if candidate.source_kind == "table" and candidate.reporting_scope.value != "unknown" else "candidate"
+        if definition.expected_unit and normalized.unit != definition.expected_unit:
+            rejected.append(resolution.model_copy(update={"reason": "unit conflicts with metric definition"}))
+            continue
+        status = (
+            "verified"
+            if candidate.source_kind == "table"
+            and candidate.source_verification_status == "verified_structure"
+            and candidate.reporting_scope.value != "unknown"
+            else "candidate"
+        )
         identity = "\x1f".join([candidate.candidate_id, resolution.metric_id, period, candidate.reporting_scope.value, candidate.adjustment_basis or ""])
         facts.append(
             FinancialFact(
@@ -65,7 +91,7 @@ def extract_financial_facts(
                 original_metric_label=candidate.original_label,
                 original_value=candidate.original_value,
                 normalized_value=normalized.value,
-                currency=normalized.currency or definition.expected_currency,
+                currency=normalized.currency,
                 unit=normalized.unit,
                 scale=normalized.scale,
                 financial_period=period,

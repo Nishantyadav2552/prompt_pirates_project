@@ -29,6 +29,7 @@ class MetricCandidate(StrictModel):
     accounting_basis: str | None = None
     adjustment_basis: str | None = None
     extraction_method: str = Field(min_length=1)
+    source_verification_status: str | None = None
     provenance: list[Provenance] = Field(min_length=1)
 
 

@@ -24,3 +24,7 @@ def test_missing_or_invalid_numbers_are_rejected_not_fabricated():
         parse_decimal("not disclosed")
     with pytest.raises(ValueError, match="unsupported"):
         normalize_value("10 quadrillion", scale="quadrillion")
+    with pytest.raises(ValueError, match="scale is absent"):
+        normalize_value(
+            "1000", currency="INR", unit="currency", target_scale="crore"
+        )

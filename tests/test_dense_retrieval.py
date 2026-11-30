@@ -93,3 +93,29 @@ def test_collection_and_model_are_injected_without_downloads():
         RetrievalTarget(target_id="target-4", query="cash flow")
     )
     assert len(embedder.calls) == 1
+
+
+def test_period_filter_falls_back_to_report_year_only_without_explicit_period():
+    class PeriodCollection(FakeCollection):
+        def query(self, **kwargs):
+            self.calls.append(kwargs)
+            return {
+                "ids": [["narrative", "explicit-old"]],
+                "distances": [[0.1, 0.2]],
+                "metadatas": [[
+                    {"report_year": "FY2025"},
+                    {"report_year": "FY2025", "financial_periods": "FY2024"},
+                ]],
+            }
+
+    target = RetrievalTarget(
+        target_id="q-period",
+        query="governance",
+        company_ids=["tcs"],
+        report_years=["FY2025"],
+    )
+    hits = DenseRetriever(FakeEmbedder(), collection=PeriodCollection()).retrieve(
+        target, financial_periods=["FY2025"]
+    )
+
+    assert [hit.chunk_id for hit in hits] == ["narrative"]

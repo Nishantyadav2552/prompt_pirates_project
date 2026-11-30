@@ -46,6 +46,24 @@ def _disabled_cross_encoder(*_args):
     raise RuntimeError("cross-encoder disabled by configuration")
 
 
+class _DisabledDenseRetriever:
+    def retrieve(self, *_args, **_kwargs):
+        return []
+
+
+class _SafeDenseRetriever:
+    """Bound dense failures so BM25 can still serve report evidence."""
+
+    def __init__(self, retriever) -> None:
+        self.retriever = retriever
+
+    def retrieve(self, *args, **kwargs):
+        try:
+            return self.retriever.retrieve(*args, **kwargs)
+        except Exception:
+            return []
+
+
 def _build_workflow(settings: Settings, catalog: MetricCatalog, pool):
     _open(pool)
     metric_repository = MetricRepository(pool)
@@ -56,12 +74,17 @@ def _build_workflow(settings: Settings, catalog: MetricCatalog, pool):
         Chunk.model_validate({key: value for key, value in row.items() if key in chunk_fields})
         for row in chunk_repository.list_children()
     ]
-    embedder = BGEEmbedder()
-    dense = DenseRetriever(
-        embedder,
-        persist_directory=settings.data_dir / "indexes" / "chroma",
-        collection_name=settings.chroma_collection_name,
-    )
+    if settings.enable_dense_retrieval:
+        embedder = BGEEmbedder()
+        dense = _SafeDenseRetriever(
+            DenseRetriever(
+                embedder,
+                persist_directory=settings.data_dir / "indexes" / "chroma",
+                collection_name=settings.chroma_collection_name,
+            )
+        )
+    else:
+        dense = _DisabledDenseRetriever()
     reranker = CrossEncoderReranker(
         model_factory=None if settings.enable_cross_encoder else _disabled_cross_encoder
     )

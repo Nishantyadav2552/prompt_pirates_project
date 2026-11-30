@@ -2,8 +2,8 @@
 
 ## Current status
 
-- Phase: Phase 7 — FastAPI and Streamlit integration
-- Status: Complete for working API/UI contracts; live three-report data validation remains
+- Phase: Phase 8 — testing and hardening
+- Status: Complete for offline contracts; live three-report validation remains blocked
 - Last updated: 2026-11-30
 - Integration lead: Member 4
 
@@ -76,6 +76,7 @@
 - [x] Completed financial extraction, normalization, lookup and R1-ready comparison data without implementing UI or LangGraph.
 - [x] Completed bounded two-pipeline LangGraph orchestration without implementing API or UI.
 - [x] Completed functional FastAPI/Streamlit/Plotly integration for R1 and R2.
+- [x] Completed three-stream Stage 8 audit, adversarial fixes and README handoff.
 
 ## Phase 1 implementation record
 
@@ -335,6 +336,52 @@
 - R1 cannot display a real three-company chart until comparable verified facts for all three companies are loaded.
 - R2's required three answerable and two unanswerable final demo questions still require complete report ingestion and evidence review.
 - The Streamlit interface intentionally prioritizes speed and clarity over visual polish.
+
+## Phase 8 testing and hardening record
+
+### Parallel audit ownership
+
+- Subagent 1 tested preprocessing, chunking, indexing and retrieval quality: **41 initial focused tests passed** before code review findings.
+- Subagent 2 tested metric extraction, normalization, calculations and comparisons: **16 initial focused tests passed** before adversarial findings.
+- Subagent 3 tested LangGraph, RAG fallback, citations, refusals and API workflows: **12 initial focused tests passed** before grounding findings.
+- All subagents initially reported without editing production files. Independent fixes were delegated only after findings were consolidated.
+
+### Bugs found and resolved
+
+- [x] Fiscal-period filters no longer discard narrative chunks that lack block-level periods; report year is used only when explicit period metadata is absent.
+- [x] PostgreSQL chunk rebuilds delete stale document-scoped parents/children, and empty rebuilds clear derived Chroma entries.
+- [x] Preprocessing cache fingerprints now include Docling/OCR/visual/page options plus parser and contract versions.
+- [x] Missing financial scale is no longer treated as base units and converted into a fabricated crore value.
+- [x] Missing currency/unit/scale is not copied from canonical definitions and presented as report evidence.
+- [x] Structurally unverified tables cannot produce `verified` financial facts.
+- [x] Empty metric lookups produce unresolved targets even when company or period was omitted, preserving numerical-to-RAG fallback.
+- [x] Explicit exceptional/one-time adjustment phrases are classified conservatively as adjusted or reported.
+- [x] Claim validation now checks meaningful textual support, signed accounting values, currency/scale context and provenance excerpts.
+- [x] Retrieval evidence without resolvable trusted citations is dropped without poisoning otherwise supported partial answers.
+- [x] Ambiguous calculations over more than two company facts are refused instead of silently using the first two.
+- [x] Production R2 defaults to BM25/RRF and can opt into dense retrieval with `ENABLE_DENSE_RETRIEVAL=true`; dense failures degrade safely.
+
+### Documentation
+
+- [x] Added `README.md` with architecture, setup/run commands, source register, API/UI operation, test commands, failed attempts, constraints, team contributions and AI-assistant disclosure.
+- [x] Recorded that only TCS is locally validated and that Infosys/HCLTech source URLs and PDFs remain pending rather than claiming an unmeasured three-report demo.
+
+### Final measured validation
+
+- Full `python -m pytest -q`: **90 passed, 1 skipped, 0 failed**.
+- `python -m compileall -q src scripts frontend main.py`: passed.
+- `git diff --check`: passed.
+- Skipped: live PostgreSQL integration because `TEST_DATABASE_URL` is not configured.
+- Warning: one non-blocking Starlette/FastAPI `TestClient` deprecation warning from the installed `httpx` combination.
+- No model downloads, external LLM calls, GPU tests or full-report Docling reruns were performed during Stage 8.
+
+### Remaining validation gaps
+
+- Complete official Infosys and HCLTech source registration, ingestion, chunk/index publication and manual citation review.
+- Reconcile populated PostgreSQL/Chroma/BM25 IDs and run the live database integration test.
+- Validate one actually comparable three-company R1 fact set and the required three answerable/two unanswerable R2 demo questions.
+- Run cached BGE/cross-encoder relevance evaluation only on a suitable machine; BM25/RRF remains the offline-safe demo default.
+- Create the required final `REPORT.md` and perform demo rehearsal in the later submission-hardening step.
 
 ## Blockers and risks
 

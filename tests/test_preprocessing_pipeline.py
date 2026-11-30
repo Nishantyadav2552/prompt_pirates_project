@@ -3,7 +3,11 @@ from pathlib import Path
 
 import pymupdf as fitz
 
-from src.preprocessing.pipeline import PreprocessingConfig, parse_document
+from src.preprocessing.pipeline import (
+    PreprocessingConfig,
+    parse_document,
+    preprocessing_fingerprint,
+)
 from src.schemas import DocumentRecordInput
 
 
@@ -102,4 +106,53 @@ def test_final_cache_is_invalidated_when_parser_configuration_changes(tmp_path):
     assert (
         first.document.document.parser_config_hash
         != changed.document.document.parser_config_hash
+    )
+
+
+def test_final_cache_is_invalidated_when_extraction_options_change(tmp_path):
+    pdf = _pdf(tmp_path / "report.pdf")
+    base = dict(
+        data_dir=tmp_path / "data",
+        enable_docling=False,
+        enable_ocr=False,
+        use_cache=True,
+    )
+
+    first = parse_document(
+        pdf,
+        _metadata(pdf),
+        config=PreprocessingConfig(**base, extract_visuals=False),
+    )
+    changed = parse_document(
+        pdf,
+        _metadata(pdf),
+        config=PreprocessingConfig(**base, extract_visuals=True),
+    )
+
+    assert first.cache_hit is False
+    assert changed.cache_hit is False
+    assert (
+        first.document.document.parser_config_hash
+        != changed.document.document.parser_config_hash
+    )
+
+
+def test_preprocessing_fingerprint_includes_parser_package_version():
+    class Parser:
+        config_hash = "same-config"
+
+        def __init__(self, version):
+            self.version = version
+
+        def parser_version(self):
+            return self.version
+
+    config = PreprocessingConfig(
+        enable_docling=False,
+        enable_ocr=False,
+        extract_visuals=False,
+    )
+
+    assert preprocessing_fingerprint(config, Parser("1.0")) != preprocessing_fingerprint(
+        config, Parser("2.0")
     )

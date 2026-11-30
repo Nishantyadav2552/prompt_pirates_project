@@ -49,3 +49,28 @@ def test_deterministic_percentage_change_rejects_zero_denominator():
     assert calculate_percentage_change(Decimal("110"), Decimal("100")).value == Decimal("10.0")
     with pytest.raises(ValueError, match="denominator"):
         calculate_percentage_change(Decimal("1"), Decimal("0"))
+
+
+def test_empty_lookup_still_returns_unresolved_targets_for_optional_dimensions():
+    no_period = lookup_metrics(
+        MetricLookupTarget(
+            target_id="missing-period", company_ids=["tcs"], metric_ids=["revenue"]
+        ),
+        _Repository([]),
+    )
+    no_company = lookup_metrics(
+        MetricLookupTarget(
+            target_id="missing-company",
+            metric_ids=["revenue"],
+            financial_periods=["FY2025"],
+        ),
+        _Repository([]),
+    )
+
+    assert len(no_period.unresolved_targets) == 1
+    assert no_period.unresolved_targets[0].financial_period is None
+    assert [item.company_id.value for item in no_company.unresolved_targets] == [
+        "tcs",
+        "infosys",
+        "hcltech",
+    ]

@@ -19,7 +19,13 @@ def index_chunk_bundle(
 
     parent_count, child_count = persistence.persist(bundle)
     vectors = embedder.encode([child.embedding_text for child in bundle.children])
-    upserted_count = vector_index.index(bundle.children, vectors, replace_document=True)
+    if bundle.children:
+        upserted_count = vector_index.index(
+            bundle.children, vectors, replace_document=True
+        )
+    else:
+        vector_index.delete_document(bundle.document_id)
+        upserted_count = 0
     return IndexingResult(
         document_id=bundle.document_id,
         parent_count=parent_count,

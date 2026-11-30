@@ -94,3 +94,27 @@ def test_rebuild_is_idempotent_versioned_and_rejects_duplicate_ids():
 
 def test_tokenizer_preserves_financial_periods_and_numbers():
     assert tokenize("FY2025 revenue 1,234.50") == ["fy2025", "revenue", "1", "234.50"]
+
+
+def test_period_filter_falls_back_to_report_year_only_without_explicit_period():
+    narrative = _chunk("narrative", "AI governance FY2025", period="")
+    narrative.metadata = {}
+    target = RetrievalTarget(
+        target_id="q-period",
+        query="AI governance",
+        company_ids=["tcs"],
+        report_years=["FY2025"],
+    )
+
+    assert [
+        hit.chunk_id
+        for hit in BM25Index([narrative]).search(
+            target, financial_periods=["FY2025"]
+        )
+    ] == ["narrative"]
+    explicit_mismatch = narrative.model_copy(
+        update={"metadata": {"financial_periods": "FY2024"}}
+    )
+    assert BM25Index([explicit_mismatch]).search(
+        target, financial_periods=["FY2025"]
+    ) == []

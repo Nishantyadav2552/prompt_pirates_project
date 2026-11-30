@@ -118,3 +118,38 @@ def test_unanswerable_and_system_failure_are_distinct():
     assert failed.status == "system_error"
     assert failed.answer != "Not found in the reports."
     assert "vector service offline" in failed.system_errors[0]
+
+
+def test_bad_retrieval_citation_is_dropped_while_valid_fact_returns_partial():
+    class BrokenResolver:
+        def resolve(self, _evidence):
+            raise LookupError("document metadata missing")
+
+    metrics = _Metrics([_fact("tcs", 100)])
+    retrieval = _Retrieval([_evidence("tcs")])
+    workflow = QueryWorkflow(
+        analyzer=QueryAnalyzer(MetricCatalog.from_json()),
+        metric_lookup=metrics,
+        retrieval=retrieval,
+        generator=DeterministicGroundedGenerator(),
+        citation_resolver=BrokenResolver(),
+    )
+
+    response = workflow.run("How does TCS strategy relate to revenue in FY2025?")
+
+    assert response.status == "partial"
+    assert {item.evidence_id for item in response.citations} == {"fact-tcs"}
+    assert {item.evidence_id for item in response.evidence} == {"fact-tcs"}
+    assert "citation_resolution" in response.system_errors[0]
+
+
+def test_three_company_difference_is_not_silently_computed_from_first_two():
+    facts = [_fact("tcs", 100), _fact("infosys", 90), _fact("hcltech", 80)]
+
+    response = _workflow(_Metrics(facts), _Retrieval()).run(
+        "What is the difference in revenue among TCS, Infosys and HCLTech for FY2025?"
+    )
+
+    assert response.status == "partial"
+    assert "calculated difference" not in response.answer
+    assert any("exactly two" in item for item in response.missing_targets)

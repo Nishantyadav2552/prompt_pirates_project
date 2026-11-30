@@ -3,7 +3,7 @@
 from itertools import product
 from typing import Any, Protocol
 
-from src.schemas import Citation, FinancialFact
+from src.schemas import Citation, CompanyId, FinancialFact
 
 from .models import MetricLookupResult, MetricLookupTarget, UnresolvedMetricTarget
 
@@ -25,9 +25,9 @@ def lookup_metrics(target: MetricLookupTarget, repository: MetricReader) -> Metr
     facts = [FinancialFact.model_validate({key: value for key, value in row.items() if key in fact_fields}) for row in rows]
     citations = [_citation(row, fact) for row, fact in zip(rows, facts, strict=True)]
     found = {(fact.company_id.value, fact.metric_id, fact.financial_period) for fact in facts}
-    companies = [item.value for item in target.company_ids] or sorted({fact.company_id.value for fact in facts})
-    metrics = target.metric_ids or sorted({fact.metric_id for fact in facts})
-    periods = target.financial_periods or sorted({fact.financial_period for fact in facts})
+    companies = [item.value for item in target.company_ids] or [item.value for item in CompanyId]
+    metrics: list[str | None] = target.metric_ids or sorted({fact.metric_id for fact in facts}) or [None]
+    periods: list[str | None] = target.financial_periods or sorted({fact.financial_period for fact in facts}) or [None]
     unresolved = [
         UnresolvedMetricTarget(
             target_id=target.target_id,

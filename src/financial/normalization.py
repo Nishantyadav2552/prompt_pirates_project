@@ -73,6 +73,8 @@ def normalize_value(
     normalized_unit = "percent" if is_percent else (unit or ("currency" if infer_currency(original, currency) else "count"))
     source_scale = None if is_percent else infer_scale(original, scale)
     destination = None if is_percent else (infer_scale("", target_scale) if target_scale else source_scale)
+    if destination is not None and source_scale is None:
+        raise ValueError("source financial scale is absent")
     if source_scale not in SCALE_FACTORS or destination not in SCALE_FACTORS:
         raise ValueError("unsupported financial scale")
     if source_scale != destination:

@@ -56,6 +56,10 @@ def chunk_matches(
     if financial_periods:
         available = _metadata_values(chunk.metadata.get("financial_period"))
         available.update(_metadata_values(chunk.metadata.get("financial_periods")))
+        # Narrative chunks often have no block-level period. In that case the
+        # report year is authoritative; explicit periods still take priority.
+        if not available:
+            available.add(chunk.report_year.casefold())
         requested = {value.casefold() for value in financial_periods}
         if not available.intersection(requested):
             return False

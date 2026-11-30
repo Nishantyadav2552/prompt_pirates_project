@@ -81,3 +81,47 @@ def test_persistence_keeps_resolved_and_unfamiliar_candidates():
 
     assert counts == (len(catalog.definitions), len(result.facts), len(repository.candidates))
     assert {status for _, status in repository.candidates} >= {"resolved", "unresolved"}
+
+
+def test_unverified_table_is_never_promoted_to_verified_fact():
+    document = _document()
+    document.tables[0].verification_status = "unverified"
+
+    result = extract_financial_facts(document, MetricCatalog.from_json())
+    revenue = next(item for item in result.facts if item.metric_id == "revenue")
+
+    assert revenue.verification_status == "candidate"
+    resolution = next(item for item in result.resolved_candidates if item.metric_id == "revenue")
+    assert resolution.candidate.source_verification_status == "unverified"
+
+
+def test_missing_currency_unit_or_scale_is_rejected_not_filled_from_definition():
+    document = _document()
+    table = document.tables[0]
+    table.currency = None
+    table.unit = None
+    table.scale = None
+    value_column = table.columns[1]
+    value_column.currency = None
+    value_column.unit = None
+    value_column.scale = None
+
+    result = extract_financial_facts(document, MetricCatalog.from_json())
+
+    assert not any(item.metric_id == "revenue" for item in result.facts)
+    rejection = next(
+        item
+        for item in result.rejected_candidates
+        if item.metric_id == "revenue"
+    )
+    assert rejection.reason == "explicit source metadata is absent: currency, unit, scale"
+
+
+def test_explicit_exceptional_item_phrases_preserve_adjustment_basis():
+    document = _document()
+    document.tables[0].caption = "Amounts excluding exceptional items, INR crore"
+
+    result = extract_financial_facts(document, MetricCatalog.from_json())
+    revenue = next(item for item in result.facts if item.metric_id == "revenue")
+
+    assert revenue.adjustment_basis == "adjusted"

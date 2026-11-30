@@ -68,6 +68,8 @@ def _period_matches(metadata: dict[str, Any], periods: Sequence[str]) -> bool:
                 for part in re.split(r"[|,]", str(raw))
                 if part.strip()
             )
+    if not values and metadata.get("report_year") is not None:
+        values.add(str(metadata["report_year"]).casefold())
     return bool(expected & values)
 
 

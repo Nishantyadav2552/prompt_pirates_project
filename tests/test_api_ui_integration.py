@@ -5,6 +5,7 @@ from fastapi.testclient import TestClient
 
 from src.api.app import create_app
 from src.api.runtime import ApplicationServices, get_runtime_services
+from src.api.runtime import _DisabledDenseRetriever, _SafeDenseRetriever
 from src.api.services import ComparisonService, QuestionService
 from src.financial.catalog import MetricCatalog
 from src.orchestration.models import AnswerResponse, QueryRequest, SupportingEvidence
@@ -95,3 +96,12 @@ def test_options_and_streamlit_entrypoint_smoke():
     ui = Path("frontend/app.py").read_text(encoding="utf-8")
     assert "st.plotly_chart" in ui
     assert "/api/comparison" in ui and "/api/questions" in ui
+
+
+def test_dense_failure_degrades_to_empty_dense_hits_without_model_loading():
+    class BrokenDense:
+        def retrieve(self, *_args, **_kwargs):
+            raise RuntimeError("model unavailable")
+
+    assert _DisabledDenseRetriever().retrieve(object()) == []
+    assert _SafeDenseRetriever(BrokenDense()).retrieve(object()) == []

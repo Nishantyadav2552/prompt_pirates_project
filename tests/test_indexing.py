@@ -136,6 +136,9 @@ class FakeRepository:
     def __init__(self) -> None:
         self.events = []
 
+    def delete_stale_for_document(self, document_id, parent_ids, child_ids):
+        self.events.append(("cleanup", document_id, list(parent_ids), list(child_ids)))
+
     def insert_parents(self, parents):
         self.events.append(("parents", [item.parent_id for item in parents]))
 
@@ -157,6 +160,12 @@ def test_postgres_persistence_writes_validated_parents_before_children() -> None
 
     assert counts == (1, 3)
     assert repository.events == [
+        (
+            "cleanup",
+            "doc-1",
+            ["parent-1"],
+            ["child-0", "child-1", "child-2"],
+        ),
         ("parents", ["parent-1"]),
         ("children", ["child-0", "child-1", "child-2"]),
     ]

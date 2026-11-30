@@ -50,6 +50,7 @@ def extract_metric_candidates(
                         scope=table.reporting_scope,
                         provenance=cell.provenance,
                         extraction_method="structured_table",
+                        source_verification_status=table.verification_status,
                         context=" ".join(filter(None, [table.title, table.caption, *table.footnotes])),
                     )
                 )
@@ -72,6 +73,7 @@ def extract_metric_candidates(
                 scope=_scope(kpi.context or ""),
                 provenance=kpi.provenance,
                 extraction_method="kpi_dashboard",
+                source_verification_status=kpi.verification_status,
                 context=kpi.context or "",
             )
         )
@@ -96,6 +98,7 @@ def extract_metric_candidates(
                     scope=_scope(" ".join(filter(None, [chart.title, chart.caption]))),
                     provenance=chart.provenance,
                     extraction_method="verified_chart_label",
+                    source_verification_status=point.verification_status,
                     context=" ".join(filter(None, [chart.title, chart.caption])),
                 )
             )
@@ -142,14 +145,25 @@ def _text_candidates(document, source_id, text, provenance, source_kind, aliases
                     scope=_scope(sentence),
                     provenance=provenance,
                     extraction_method=f"{source_kind}_rule",
+                    source_verification_status=None,
                     context=context,
                 )
             )
     return results
 
 
-def _candidate(document, *, source_kind, source_id, label, value, currency, unit, scale, period, scope, provenance, extraction_method, context):
-    adjustment = "adjusted" if re.search(r"\badjusted\b", context, re.I) else ("reported" if re.search(r"\breported\b", context, re.I) else None)
+def _candidate(document, *, source_kind, source_id, label, value, currency, unit, scale, period, scope, provenance, extraction_method, source_verification_status, context):
+    adjusted = re.search(
+        r"\b(?:adjusted|underlying|excluding\s+(?:exceptional|one[- ]?time|one[- ]?off)|before\s+(?:exceptional|one[- ]?time|one[- ]?off))\b",
+        context,
+        re.I,
+    )
+    reported = re.search(
+        r"\b(?:reported|including\s+(?:exceptional|one[- ]?time|one[- ]?off)|after\s+(?:exceptional|one[- ]?time|one[- ]?off))\b",
+        context,
+        re.I,
+    )
+    adjustment = "adjusted" if adjusted else ("reported" if reported else None)
     payload = "\x1f".join([document.document.document_id, source_kind, source_id, label, value, period or ""])
     return MetricCandidate(
         candidate_id=f"candidate-{sha256(payload.encode()).hexdigest()[:24]}",
@@ -166,6 +180,7 @@ def _candidate(document, *, source_kind, source_id, label, value, currency, unit
         reporting_scope=scope,
         adjustment_basis=adjustment,
         extraction_method=extraction_method,
+        source_verification_status=source_verification_status,
         provenance=provenance,
     )
 

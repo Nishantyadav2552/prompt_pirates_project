@@ -166,15 +166,17 @@ class QueryWorkflow:
         metric = state.get("metric_result", MetricLookupResult())
         facts = list({item.fact_id: item for item in metric.facts}.values())
         fact_chunks = {item.source_chunk_id for item in facts if item.source_chunk_id}
-        retrieved = []
+        candidates = []
         for result in state.get("rag_results", []):
-            retrieved.extend(item for item in result.evidence if item.chunk.chunk_id not in fact_chunks)
-        retrieved = list({item.evidence_id: item for item in retrieved}.values())
+            candidates.extend(item for item in result.evidence if item.chunk.chunk_id not in fact_chunks)
+        candidates = list({item.evidence_id: item for item in candidates}.values())
+        retrieved = []
         citations = list({item.citation_id: item for item in metric.citations}.values())
         errors = list(state.get("system_errors", []))
-        for item in retrieved:
+        for item in candidates:
             try:
                 citation = self.citation_resolver.resolve(item)
+                retrieved.append(item)
                 if citation.citation_id not in {existing.citation_id for existing in citations}:
                     citations.append(citation)
             except Exception as exc:
@@ -187,7 +189,7 @@ class QueryWorkflow:
         facts = state.get("facts", [])
         calculations: list[CalculationResult] = []
         unresolved = list(state.get("unresolved_targets", []))
-        if plan.calculation and len(facts) >= 2:
+        if plan.calculation and len(facts) == 2:
             comparable = all(
                 getattr(facts[0], field) == getattr(facts[1], field)
                 for field in ("metric_id", "financial_period", "currency", "unit", "scale", "reporting_scope", "adjustment_basis")
@@ -203,6 +205,13 @@ class QueryWorkflow:
                     unresolved.append(UnresolvedMetricTarget(target_id=plan.query_id, reason=str(exc)))
             else:
                 unresolved.append(UnresolvedMetricTarget(target_id=plan.query_id, reason="Requested calculation has incompatible facts"))
+        elif plan.calculation:
+            unresolved.append(
+                UnresolvedMetricTarget(
+                    target_id=plan.query_id,
+                    reason="Requested calculation requires exactly two compatible facts",
+                )
+            )
         return {"calculations": calculations, "unresolved_targets": unresolved}
 
     @staticmethod

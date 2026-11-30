@@ -4,6 +4,7 @@ from src.chunking import build_chunk_bundle
 from src.indexing.pipeline import index_chunk_bundle
 from src.indexing.persistence import PostgresChunkPersistence
 from src.schemas import (
+    ChunkBundle,
     DocumentRecord,
     ExtractionSummary,
     ParsedDocument,
@@ -54,6 +55,10 @@ class _Repository:
     def __init__(self):
         self.parents = []
         self.children = []
+        self.cleanup = None
+
+    def delete_stale_for_document(self, document_id, parent_ids, child_ids):
+        self.cleanup = (document_id, list(parent_ids), list(child_ids))
 
     def insert_parents(self, values): self.parents = list(values)
     def insert_children(self, values): self.children = list(values)
@@ -68,10 +73,16 @@ class _Embedder:
 class _Index:
     collection_name = "test-chunks"
 
+    def __init__(self): self.deleted = []
+
     def index(self, chunks, embeddings, *, replace_document):
         assert replace_document is True
         assert len(chunks) == len(embeddings)
         return len(chunks)
+
+    def delete_document(self, document_id):
+        self.deleted.append(document_id)
+        return 0
 
 
 def test_unified_pipeline_preserves_relationships_and_indexes_every_child():
@@ -90,6 +101,11 @@ def test_unified_pipeline_preserves_relationships_and_indexes_every_child():
     assert all(child.parent_id in {parent.parent_id for parent in bundle.parents} for child in bundle.children)
     assert result.child_count == result.embedded_count == result.upserted_count
     assert len(repository.children) == result.child_count
+    assert repository.cleanup == (
+        bundle.document_id,
+        [item.parent_id for item in bundle.parents],
+        [item.chunk_id for item in bundle.children],
+    )
 
 
 def test_chunk_bundle_is_idempotent_for_unchanged_preprocessing_output():
@@ -99,3 +115,23 @@ def test_chunk_bundle_is_idempotent_for_unchanged_preprocessing_output():
     assert first.configuration_fingerprint == second.configuration_fingerprint
     assert [item.parent_id for item in first.parents] == [item.parent_id for item in second.parents]
     assert [item.chunk_id for item in first.children] == [item.chunk_id for item in second.children]
+
+
+def test_empty_rebuild_removes_stale_derived_vectors():
+    repository = _Repository()
+    index = _Index()
+    bundle = ChunkBundle(
+        document_id="doc-stage3",
+        configuration_fingerprint="empty-config",
+    )
+
+    result = index_chunk_bundle(
+        bundle,
+        persistence=PostgresChunkPersistence(repository),
+        embedder=_Embedder(),
+        vector_index=index,
+    )
+
+    assert result.child_count == result.upserted_count == 0
+    assert index.deleted == ["doc-stage3"]
+    assert repository.cleanup == ("doc-stage3", [], [])

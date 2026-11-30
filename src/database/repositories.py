@@ -165,6 +165,38 @@ class ChunkRepository:
                     rows,
                 )
 
+    def delete_stale_for_document(
+        self,
+        document_id: str,
+        parent_ids: Sequence[str],
+        child_ids: Sequence[str],
+    ) -> None:
+        """Remove obsolete authoritative chunks before an idempotent rebuild."""
+
+        with self.pool.connection() as conn:
+            if child_ids:
+                conn.execute(
+                    """DELETE FROM child_chunks
+                    WHERE document_id = %s AND NOT (chunk_id = ANY(%s))""",
+                    (document_id, list(child_ids)),
+                )
+            else:
+                conn.execute(
+                    "DELETE FROM child_chunks WHERE document_id = %s",
+                    (document_id,),
+                )
+            if parent_ids:
+                conn.execute(
+                    """DELETE FROM parent_chunks
+                    WHERE document_id = %s AND NOT (parent_id = ANY(%s))""",
+                    (document_id, list(parent_ids)),
+                )
+            else:
+                conn.execute(
+                    "DELETE FROM parent_chunks WHERE document_id = %s",
+                    (document_id,),
+                )
+
     def get_parent(self, parent_id: str) -> dict[str, Any] | None:
         with self.pool.connection() as conn:
             return conn.execute(

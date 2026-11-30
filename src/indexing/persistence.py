@@ -8,6 +8,13 @@ from src.schemas.chunk import Chunk, ChunkBundle, ParentChunk
 
 
 class ChunkWriter(Protocol):
+    def delete_stale_for_document(
+        self,
+        document_id: str,
+        parent_ids: Sequence[str],
+        child_ids: Sequence[str],
+    ) -> None: ...
+
     def insert_parents(self, parents: Sequence[ParentChunk]) -> None: ...
 
     def insert_children(self, children: Sequence[Chunk]) -> None: ...
@@ -24,6 +31,11 @@ class PostgresChunkPersistence:
         self.repository = repository
 
     def persist(self, bundle: ChunkBundle) -> tuple[int, int]:
+        self.repository.delete_stale_for_document(
+            bundle.document_id,
+            [item.parent_id for item in bundle.parents],
+            [item.chunk_id for item in bundle.children],
+        )
         self.repository.insert_parents(bundle.parents)
         self.repository.insert_children(bundle.children)
         return len(bundle.parents), len(bundle.children)
