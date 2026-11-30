@@ -1,0 +1,10 @@
+[
+  {"metric_id":"revenue","canonical_name":"Revenue","aliases":["revenue from operations","total revenue","revenues"],"expected_currency":"INR","expected_unit":"currency","expected_scale":"crore"},
+  {"metric_id":"operating_profit","canonical_name":"Operating profit","aliases":["profit from operations","operating income","ebit"],"expected_currency":"INR","expected_unit":"currency","expected_scale":"crore"},
+  {"metric_id":"operating_margin","canonical_name":"Operating margin","aliases":["operating profit margin","ebit margin"],"expected_unit":"percent"},
+  {"metric_id":"net_profit","canonical_name":"Net profit","aliases":["profit after tax","pat","profit attributable to owners"],"expected_currency":"INR","expected_unit":"currency","expected_scale":"crore"},
+  {"metric_id":"headcount","canonical_name":"Headcount","aliases":["employees","employee count","total employees","workforce"],"expected_unit":"count"},
+  {"metric_id":"attrition","canonical_name":"Attrition","aliases":["attrition rate","voluntary attrition","lTM attrition"],"expected_unit":"percent"},
+  {"metric_id":"geographic_revenue","canonical_name":"Geographic revenue","aliases":["revenue by geography","geographical revenue","regional revenue"],"expected_currency":"INR","expected_unit":"currency","expected_scale":"crore"},
+  {"metric_id":"client_distribution","canonical_name":"Client distribution","aliases":["clients by revenue band","client concentration","number of clients"],"expected_unit":"count"}
+]

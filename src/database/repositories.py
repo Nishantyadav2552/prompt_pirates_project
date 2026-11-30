@@ -1,7 +1,7 @@
 """Thin parameterized repositories for authoritative foundation storage."""
 
 from collections.abc import Sequence
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from psycopg.types.json import Jsonb
 from psycopg_pool import ConnectionPool
@@ -15,6 +15,8 @@ from src.schemas import (
     ParsedTable,
 )
 from src.schemas.document import IngestionStatus
+if TYPE_CHECKING:
+    from src.financial.models import CandidateResolution
 
 
 DOCUMENT_COLUMNS = """
@@ -306,15 +308,113 @@ class MetricRepository:
                 (fact_id, metric_id, document_id, company_id, source_chunk_id,
                  original_metric_label, original_value, normalized_value, currency,
                  unit, scale, financial_period, period_start, period_end, reporting_scope,
-                 accounting_basis, adjustment_basis, verification_status, provenance)
+                 accounting_basis, adjustment_basis, extraction_method,
+                 verification_status, provenance)
                 VALUES (%(fact_id)s, %(metric_id)s, %(document_id)s, %(company_id)s,
                         %(source_chunk_id)s, %(original_metric_label)s, %(original_value)s,
                         %(normalized_value)s, %(currency)s, %(unit)s, %(scale)s,
                         %(financial_period)s, %(period_start)s, %(period_end)s,
                         %(reporting_scope)s, %(accounting_basis)s, %(adjustment_basis)s,
-                        %(verification_status)s, %(provenance)s)""",
+                        %(extraction_method)s, %(verification_status)s, %(provenance)s)
+                ON CONFLICT (fact_id) DO UPDATE SET
+                    metric_id = EXCLUDED.metric_id,
+                    source_chunk_id = EXCLUDED.source_chunk_id,
+                    original_metric_label = EXCLUDED.original_metric_label,
+                    original_value = EXCLUDED.original_value,
+                    normalized_value = EXCLUDED.normalized_value,
+                    currency = EXCLUDED.currency,
+                    unit = EXCLUDED.unit,
+                    scale = EXCLUDED.scale,
+                    financial_period = EXCLUDED.financial_period,
+                    period_start = EXCLUDED.period_start,
+                    period_end = EXCLUDED.period_end,
+                    reporting_scope = EXCLUDED.reporting_scope,
+                    accounting_basis = EXCLUDED.accounting_basis,
+                    adjustment_basis = EXCLUDED.adjustment_basis,
+                    extraction_method = EXCLUDED.extraction_method,
+                    verification_status = EXCLUDED.verification_status,
+                    provenance = EXCLUDED.provenance,
+                    updated_at = now()""",
                 data,
             )
+
+    def upsert_candidate_resolution(
+        self, resolution: "CandidateResolution", status: str
+    ) -> None:
+        candidate = resolution.candidate
+        if status not in {"resolved", "unresolved", "rejected"}:
+            raise ValueError("invalid candidate resolution status")
+        with self.pool.connection() as conn:
+            conn.execute(
+                """INSERT INTO metric_candidates
+                (candidate_id, document_id, company_id, metric_id, source_kind, source_id,
+                 original_label, original_value, extraction_method, mapping_method,
+                 resolution_status, confidence, reason, candidate, provenance)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                ON CONFLICT (candidate_id) DO UPDATE SET
+                    metric_id = EXCLUDED.metric_id,
+                    extraction_method = EXCLUDED.extraction_method,
+                    mapping_method = EXCLUDED.mapping_method,
+                    resolution_status = EXCLUDED.resolution_status,
+                    confidence = EXCLUDED.confidence,
+                    reason = EXCLUDED.reason,
+                    candidate = EXCLUDED.candidate,
+                    provenance = EXCLUDED.provenance,
+                    updated_at = now()""",
+                (
+                    candidate.candidate_id,
+                    candidate.document_id,
+                    candidate.company_id.value,
+                    resolution.metric_id,
+                    candidate.source_kind,
+                    candidate.source_id,
+                    candidate.original_label,
+                    candidate.original_value,
+                    candidate.extraction_method,
+                    resolution.mapping_method,
+                    status,
+                    resolution.confidence,
+                    resolution.reason,
+                    Jsonb(candidate.model_dump(mode="json")),
+                    Jsonb([item.model_dump(mode="json") for item in candidate.provenance]),
+                ),
+            )
+
+    def lookup_many(
+        self,
+        *,
+        company_ids: Sequence[str] = (),
+        metric_ids: Sequence[str] = (),
+        financial_periods: Sequence[str] = (),
+        reporting_scope: str | None = None,
+        adjustment_basis: str | None = None,
+        verified_only: bool = True,
+    ) -> list[dict[str, Any]]:
+        clauses: list[str] = []
+        params: list[Any] = []
+        if company_ids:
+            clauses.append("f.company_id = ANY(%s)")
+            params.append(list(company_ids))
+        if metric_ids:
+            clauses.append("f.metric_id = ANY(%s)")
+            params.append(list(metric_ids))
+        if financial_periods:
+            clauses.append("f.financial_period = ANY(%s)")
+            params.append(list(financial_periods))
+        if reporting_scope:
+            clauses.append("f.reporting_scope = %s")
+            params.append(reporting_scope)
+        if adjustment_basis:
+            clauses.append("f.adjustment_basis = %s")
+            params.append(adjustment_basis)
+        if verified_only:
+            clauses.append("f.verification_status = 'verified'")
+        where = " WHERE " + " AND ".join(clauses) if clauses else ""
+        query = """SELECT f.*, d.company_name, d.report_title, d.source_url
+                   FROM financial_facts f
+                   JOIN documents d ON d.document_id = f.document_id""" + where + " ORDER BY f.metric_id, f.financial_period, f.company_id, f.fact_id"
+        with self.pool.connection() as conn:
+            return conn.execute(query, params).fetchall()
 
     def lookup_facts(
         self,

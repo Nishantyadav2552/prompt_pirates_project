@@ -2,8 +2,8 @@
 
 ## Current status
 
-- Phase: Phase 4 — hybrid retrieval
-- Status: Complete with offline model tests and graceful RRF-only fallback
+- Phase: Phase 5 — financial metric extraction, normalization and lookup
+- Status: Complete with deterministic validation and offline semantic/LLM tests
 - Last updated: 2026-11-30
 - Integration lead: Member 4
 
@@ -50,7 +50,7 @@
 
 - [x] Freeze the preprocessing-side Pydantic/JSON contract; preserve downstream contract names.
 - [x] Freeze the remaining shared contracts and PostgreSQL schema/Psycopg pool.
-- [ ] Implement verified metric lookup, comparability checks, and calculations.
+- [x] Implement verified metric lookup, comparability checks, and calculations.
 - [ ] Implement bounded LangGraph routing and grounded LangChain generation.
 
 ### Member 5 — API, UI, demo
@@ -73,6 +73,7 @@
 - [x] Completed the document preprocessing pipeline without starting chunking or retrieval.
 - [x] Completed hierarchical chunking and PostgreSQL/BGE/Chroma indexing without starting retrieval.
 - [x] Completed bounded hybrid retrieval without implementing answer generation or LangGraph.
+- [x] Completed financial extraction, normalization, lookup and R1-ready comparison data without implementing UI or LangGraph.
 
 ## Phase 1 implementation record
 
@@ -214,6 +215,45 @@
 - The five final demo questions cannot be evaluated until all three annual reports are ingested and indexed.
 - Metric extraction, LangGraph routing and final answer generation remain intentionally unimplemented.
 
+## Phase 5 financial metric record
+
+### Completed tasks
+
+- [x] Added configuration-driven canonical definitions and aliases for common financial and operational metrics without limiting unfamiliar candidates.
+- [x] Added candidate extraction from structured tables, KPI dashboards, narrative text, verified chart labels, figures and fallback text.
+- [x] Added exact alias, cached semantic and bounded structured-LLM resolution; unknown or low-confidence labels remain unresolved.
+- [x] Added deterministic `Decimal` parsing for signs, parentheses, currencies, percentages and crore/lakh/million/billion scales.
+- [x] Normalized fiscal periods separately from publication metadata and preserved original values, labels, scope, adjustment basis and provenance.
+- [x] Added deterministic verification rules; structured facts with explicit scope can be verified while ambiguous evidence remains candidate/rejected.
+- [x] Added idempotent PostgreSQL storage for definitions, resolved facts and unresolved/rejected metric candidates with extraction/mapping methods.
+- [x] Added parameterized multi-company, multi-metric, multi-period lookup with unresolved targets and programmatic citations.
+- [x] Added comparison-ready R1 data with strict metric/period/scope/currency/unit/adjustment compatibility and per-company citations.
+- [x] Added deterministic difference and percentage-change calculations with zero-denominator rejection.
+
+### Changed files
+
+- Metric configuration: `config/metric_definitions.json`.
+- Financial pipeline: `src/financial/catalog.py`, `src/financial/models.py`, `src/financial/normalization.py`, `src/financial/extraction.py`, `src/financial/resolution.py`, `src/financial/pipeline.py`, `src/financial/lookup.py`, `src/financial/comparison.py`, `src/financial/__init__.py`.
+- Shared/storage contract: `src/schemas/financial.py`, `src/database/repositories.py`, `sql/001_initial.sql`.
+- Tests: `tests/test_financial_normalization.py`, `tests/test_financial_extraction.py`, `tests/test_metric_resolution.py`, `tests/test_metric_lookup_comparison.py`.
+
+### Actual validation results
+
+- Phase 5 focused financial suite: **12 passed, 0 failed**.
+- Full `python -m pytest -q`: **63 passed, 1 skipped, 0 failed**.
+- `python -m compileall -q src scripts`: passed.
+- Skipped: live PostgreSQL integration because `TEST_DATABASE_URL` is not configured.
+- Fixtures exercised TCS-, Infosys- and HCLTech-style evidence, INR crore/million conversion, percentages, negatives, citations, missing-company lookup and incompatible comparisons.
+- Semantic and LLM resolution were tested with deterministic fakes; no model/API download, network call or GPU was used.
+
+### Known limitations
+
+- Actual three-report R1 facts still require local Infosys and HCLTech ingestion plus manual evidence/comparability validation.
+- Narrative rules intentionally favor precision and may retain extra unresolved numeric candidates rather than guessing mappings.
+- Real semantic-model and LLM-provider quality/cost have not been measured; both are optional and deterministic validation remains authoritative.
+- Live PostgreSQL candidate/fact persistence remains unverified until `TEST_DATABASE_URL` is configured and the schema is initialized.
+- LangGraph orchestration, final answer generation, FastAPI/UI and Plotly rendering remain intentionally unimplemented.
+
 ## Blockers and risks
 
 - [ ] Assessor guide not supplied.
@@ -229,7 +269,7 @@
 
 - [x] Parsed artifact → chunking contract.
 - [ ] Child corpus → PostgreSQL/Chroma/BM25 version match (stable IDs implemented; live reconciliation pending).
-- [ ] PostgreSQL facts → cited R1 chart.
+- [ ] PostgreSQL facts → cited R1 chart (comparison contract complete; three verified report facts and Plotly pending).
 - [ ] Hybrid retrieval → grounded R2 response/refusal.
 - [ ] LangGraph → FastAPI → Streamlit end-to-end.
 - [ ] Three tested iteration commits plus final README/REPORT review.

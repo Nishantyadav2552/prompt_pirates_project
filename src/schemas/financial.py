@@ -37,6 +37,7 @@ class FinancialFact(StrictModel):
     reporting_scope: ReportingScope
     accounting_basis: str | None = None
     adjustment_basis: str | None = None
+    extraction_method: str = Field(default="rules", min_length=1)
     verification_status: Literal["candidate", "verified", "rejected"]
     provenance: list[Provenance] = Field(min_length=1)
 

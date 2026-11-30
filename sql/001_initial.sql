@@ -118,6 +118,7 @@ CREATE TABLE IF NOT EXISTS financial_facts (
         CHECK (reporting_scope IN ('consolidated', 'standalone', 'segment', 'unknown')),
     accounting_basis TEXT,
     adjustment_basis TEXT,
+    extraction_method TEXT NOT NULL DEFAULT 'rules',
     verification_status TEXT NOT NULL
         CHECK (verification_status IN ('candidate', 'verified', 'rejected')),
     provenance JSONB NOT NULL,
@@ -125,6 +126,29 @@ CREATE TABLE IF NOT EXISTS financial_facts (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     CHECK (period_end IS NULL OR period_start IS NULL OR period_end >= period_start)
 );
+
+CREATE TABLE IF NOT EXISTS metric_candidates (
+    candidate_id TEXT PRIMARY KEY CHECK (length(candidate_id) > 0),
+    document_id TEXT NOT NULL REFERENCES documents(document_id) ON DELETE CASCADE,
+    company_id TEXT NOT NULL CHECK (company_id IN ('tcs', 'infosys', 'hcltech')),
+    metric_id TEXT REFERENCES metric_definitions(metric_id) ON DELETE SET NULL,
+    source_kind TEXT NOT NULL,
+    source_id TEXT NOT NULL,
+    original_label TEXT NOT NULL,
+    original_value TEXT NOT NULL,
+    extraction_method TEXT NOT NULL,
+    mapping_method TEXT NOT NULL CHECK (mapping_method IN ('alias', 'semantic', 'llm', 'unresolved')),
+    resolution_status TEXT NOT NULL CHECK (resolution_status IN ('resolved', 'unresolved', 'rejected')),
+    confidence NUMERIC NOT NULL CHECK (confidence >= 0 AND confidence <= 1),
+    reason TEXT,
+    candidate JSONB NOT NULL,
+    provenance JSONB NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+ALTER TABLE financial_facts
+    ADD COLUMN IF NOT EXISTS extraction_method TEXT NOT NULL DEFAULT 'rules';
 
 CREATE INDEX IF NOT EXISTS idx_documents_company_year
     ON documents (company_id, report_year);
@@ -146,3 +170,5 @@ CREATE INDEX IF NOT EXISTS idx_financial_facts_lookup
     ON financial_facts (company_id, metric_id, financial_period, reporting_scope, verification_status);
 CREATE INDEX IF NOT EXISTS idx_financial_facts_document
     ON financial_facts (document_id);
+CREATE INDEX IF NOT EXISTS idx_metric_candidates_document_status
+    ON metric_candidates (document_id, resolution_status);
