@@ -37,3 +37,9 @@ Member 4 reviews shared schemas, migrations, settings, dependencies, and breakin
 ## Current validation
 
 Run `pytest` as the existing baseline. Two placeholder item-route tests currently fail because `main.py` has no `/items` endpoints; do not hide this mismatch. Add exact setup, ingestion, API, UI, and evaluation commands only when their entry points exist.
+
+
+
+
+# Important:
+Important Note: Step which take too much time doent test it like cross encoder requrire gpu , and i dont have so dont check it and similar for other step which required too much time or require too much downloading , you can skip it or do less time mock test

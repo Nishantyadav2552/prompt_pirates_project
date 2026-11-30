@@ -16,3 +16,4 @@ data/indexes/
 .chroma/
 .cache/
 model_cache/
+*.pdf

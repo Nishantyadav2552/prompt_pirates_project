@@ -2,8 +2,8 @@
 
 ## Current status
 
-- Phase: Phase 1 — project foundation
-- Status: Complete; unit-tested, live PostgreSQL integration pending environment
+- Phase: Phase 2 — document preprocessing
+- Status: Complete with documented CPU/model and source-document limitations
 - Last updated: 2026-11-30
 - Integration lead: Member 4
 
@@ -27,11 +27,11 @@
 
 ### Member 1 — ingestion
 
-- [ ] Register and hash the three official FY2025–26 PDFs.
-- [ ] Validate PyMuPDF page mapping and Docling text/table extraction.
+- [x] Implement generic PDF validation, stable hashing, registration metadata and caching.
+- [x] Validate PyMuPDF page mapping and Docling text/table extraction on TCS samples.
 - [x] Define the versioned `ParsedDocument` JSON contract and preprocessing interfaces.
-- [ ] Implement block classification and text/table/KPI/chart/figure/fallback processors.
-- [ ] Deliver cited parsed fixtures and JSON snapshots for the R1 metric and R2 questions.
+- [x] Implement block classification and text/table/KPI/chart/figure/fallback processors.
+- [x] Deliver generated test fixtures and validated JSON exports; remaining company fixtures are blocked on PDFs.
 
 ### Member 2 — chunks and indexes
 
@@ -69,6 +69,7 @@
 - [x] Defined the required PostgreSQL metric path and hybrid-RAG fallback under LangGraph.
 - [x] Defined five-member boundaries and R1-first/R2-second MVP sequencing.
 - [x] Completed Phase 1 settings, schemas, interfaces, PostgreSQL foundation, dependencies, and tests.
+- [x] Completed the document preprocessing pipeline without starting chunking or retrieval.
 
 ## Phase 1 implementation record
 
@@ -97,13 +98,55 @@
 - `pytest -q`: **12 passed, 1 skipped, 0 failed**.
 - Skipped: live schema idempotency test because `TEST_DATABASE_URL` is not configured.
 - `python -m compileall -q src scripts`: passed.
+- `python -m pip check`: reports pre-existing shared-environment conflicts (`mlflow` expects older pandas/pyarrow); use an isolated project virtual environment. Preprocessing tests are unaffected.
 - Non-blocking warning: installed FastAPI test client reports an upstream `httpx`/Starlette deprecation warning.
+
+## Phase 2 preprocessing record
+
+### Completed tasks
+
+- [x] Added PyMuPDF PDF validation, SHA-256 IDs, page labels, one-based physical pages, bounding boxes and selective OCR fallback.
+- [x] Added evidence-preserving text cleanup, repeated margin removal, generic heading detection and section hierarchy.
+- [x] Added one shared Docling conversion adapter with in-process and disk caches; table/visual processors never reconvert the PDF.
+- [x] Added structured Docling table mapping for explicit headers, rows, spans, captions, periods, units, scope, footnotes and cell provenance.
+- [x] Added PyMuPDF/Pillow chart, figure, diagram and KPI-dashboard assets with checksums, visible labels, captions and nearby text.
+- [x] Kept chart values empty unless explicitly present in visible text; uncertain visuals remain `unverified` or `metadata_only`.
+- [x] Added recoverable fallbacks, Pydantic validation, atomic `ParsedDocument` v1.0 JSON export and optional PostgreSQL metadata persistence.
+- [x] Added config-aware final JSON caching and project-local Docling model caching.
+- [x] Added a CLI for full reports or selected one-based page subsets.
+
+### Changed files
+
+- Dependencies: `pyproject.toml`, `requirements.txt`, `.gitignore`.
+- Pipeline: `src/preprocessing/`, `scripts/preprocess.py`.
+- Tests: `tests/test_preprocessing_pymupdf.py`, `tests/test_preprocessing_tables.py`, `tests/test_preprocessing_visuals.py`, `tests/test_preprocessing_pipeline.py`.
+
+### Actual validation results
+
+- `python -m pytest -q`: **23 passed, 1 skipped, 0 failed** after the final cache-invalidation test; PostgreSQL integration remains the only environment skip.
+- `python -m compileall -q src scripts`: passed.
+- Full TCS FY2026 PyMuPDF-only pass: **360 pages**, **11,288 text blocks**, **1,569 heuristic sections**, **0 fallback pages**, **2 warnings**, completed in about **15 seconds**. Docling and visuals were intentionally disabled for this bounded full-report check.
+- TCS physical PDF pages 34–35 with real Docling: **64 text blocks and 2 structured tables**; the financial table preserved five columns, 24 rows, FY2025/FY2026 header text and `crore` scale.
+- TCS physical PDF pages 92–93 with real Docling: **48 text blocks and 1 structured table** with page/bounding-box provenance.
+- TCS physical PDF pages 65–67 visual sample: **2 chart assets and 1 figure/diagram asset**; no numerical values were inferred from geometry.
+- Repeated real Docling conversion used the ignored project-local model cache. Full-report Docling conversion was not run because it is too slow and download/CPU intensive for the available machine.
+
+### Known limitations
+
+- Only the locally available TCS report was exercised. Infosys and HCLTech require their local PDFs before cross-layout validation can be claimed.
+- Generic heading heuristics can over-segment dense annual-report layouts; section hierarchy requires evaluation during downstream retrieval testing.
+- Docling may preserve a malformed currency glyph as original evidence; currency remains unknown rather than being guessed when the symbol is not reliable.
+- OCR needs an available OCR engine and was tested only through graceful selective fallback, not a large scanned report.
+- Visual extraction preserves evidence and visible labels but does not perform advanced pixel-level chart interpretation.
+- Live PostgreSQL persistence remains unverified because `TEST_DATABASE_URL` is not configured.
+- GPU-heavy cross-encoder and other later-phase model checks were not run and are outside this phase.
 
 ## Blockers and risks
 
 - [ ] Assessor guide not supplied.
 - [x] Preprocessing architecture is available in `Architecture.md`; no separate source image was attached.
 - [ ] HCLTech full PDF must be downloaded and parser-tested locally.
+- [ ] Infosys and HCLTech PDFs must be supplied locally for preprocessing-layout validation.
 - [ ] Final R1 metric must be verified as definitionally comparable across all reports.
 - [ ] Organizer must clarify conflicting 4:00 pm and 6:30 pm submission/code-freeze references.
 - [x] Resolved the placeholder `/items` test mismatch by removing unrelated expectations while preserving working root/health behavior.
