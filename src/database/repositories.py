@@ -99,7 +99,14 @@ class ChunkRepository:
                 cursor.executemany(
                     """INSERT INTO parent_chunks
                     (parent_id, document_id, parent_type, section_id, content, structured_content, provenance)
-                    VALUES (%s, %s, %s, %s, %s, %s, %s)""",
+                    VALUES (%s, %s, %s, %s, %s, %s, %s)
+                    ON CONFLICT (parent_id) DO UPDATE SET
+                        document_id = EXCLUDED.document_id,
+                        parent_type = EXCLUDED.parent_type,
+                        section_id = EXCLUDED.section_id,
+                        content = EXCLUDED.content,
+                        structured_content = EXCLUDED.structured_content,
+                        provenance = EXCLUDED.provenance""",
                     rows,
                 )
 
@@ -135,7 +142,24 @@ class ChunkRepository:
                     (chunk_id, document_id, parent_id, company_id, company_name, report_year,
                      chunk_type, section_id, section, content, embedding_text, page_start,
                      page_end, table_id, reporting_scope, provenance, metadata)
-                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                    ON CONFLICT (chunk_id) DO UPDATE SET
+                        document_id = EXCLUDED.document_id,
+                        parent_id = EXCLUDED.parent_id,
+                        company_id = EXCLUDED.company_id,
+                        company_name = EXCLUDED.company_name,
+                        report_year = EXCLUDED.report_year,
+                        chunk_type = EXCLUDED.chunk_type,
+                        section_id = EXCLUDED.section_id,
+                        section = EXCLUDED.section,
+                        content = EXCLUDED.content,
+                        embedding_text = EXCLUDED.embedding_text,
+                        page_start = EXCLUDED.page_start,
+                        page_end = EXCLUDED.page_end,
+                        table_id = EXCLUDED.table_id,
+                        reporting_scope = EXCLUDED.reporting_scope,
+                        provenance = EXCLUDED.provenance,
+                        metadata = EXCLUDED.metadata""",
                     rows,
                 )
 
