@@ -2,8 +2,8 @@
 
 ## Current status
 
-- Phase: Phase 2 — document preprocessing
-- Status: Complete with documented CPU/model and source-document limitations
+- Phase: Phase 3 — chunking, embedding and indexing
+- Status: Complete for the requested PostgreSQL/BGE/Chroma scope with offline model tests
 - Last updated: 2026-11-30
 - Integration lead: Member 4
 
@@ -35,8 +35,9 @@
 
 ### Member 2 — chunks and indexes
 
-- [ ] Implement parent-child narrative and table-row chunks.
-- [ ] Build BGE-small/Chroma and versioned BM25 over identical child IDs.
+- [x] Implement parent-child narrative, table-row and visual-evidence chunks.
+- [x] Build lazy BGE-small embedding and persistent Chroma indexing over stable child IDs.
+- [ ] Add versioned BM25 over the identical child IDs in the retrieval phase.
 - [ ] Reconcile PostgreSQL, Chroma, and BM25 corpus versions.
 
 ### Member 3 — retrieval
@@ -70,6 +71,7 @@
 - [x] Defined five-member boundaries and R1-first/R2-second MVP sequencing.
 - [x] Completed Phase 1 settings, schemas, interfaces, PostgreSQL foundation, dependencies, and tests.
 - [x] Completed the document preprocessing pipeline without starting chunking or retrieval.
+- [x] Completed hierarchical chunking and PostgreSQL/BGE/Chroma indexing without starting retrieval.
 
 ## Phase 1 implementation record
 
@@ -141,6 +143,40 @@
 - Live PostgreSQL persistence remains unverified because `TEST_DATABASE_URL` is not configured.
 - GPU-heavy cross-encoder and other later-phase model checks were not run and are outside this phase.
 
+## Phase 3 chunking, embedding and indexing record
+
+### Completed tasks
+
+- [x] Added section-level grouping, coherent text parents and recursive children with configurable 800–1200/250–350 token targets and 30–50 token overlap.
+- [x] Added table parents containing the complete structured table and row-group children that repeat headers, periods, units, scope and footnotes.
+- [x] Added searchable visual-caption/description chunks that retain asset IDs and paths; only explicitly verified chart labels enter searchable numeric text.
+- [x] Preserved stable parent-child IDs, company, report year, physical/printed pages, sections, citations, row/column references and original evidence.
+- [x] Added a unified `ParsedDocument` → `ChunkBundle` pipeline; PDFs are never reparsed.
+- [x] Added idempotent PostgreSQL parent/child upserts and validated parent-before-child persistence.
+- [x] Added lazy, batched, normalized `BAAI/bge-small-en-v1.5` embeddings and persistent Chroma upserts with scalar metadata and stale-document cleanup.
+- [x] Added a unified indexing pipeline and dependency declarations for Sentence Transformers and ChromaDB.
+
+### Changed files
+
+- Chunking: `src/chunking/config.py`, `src/chunking/text.py`, `src/chunking/table_visual.py`, `src/chunking/pipeline.py`, `src/chunking/__init__.py`.
+- Indexing: `src/indexing/models.py`, `src/indexing/embedder.py`, `src/indexing/chroma_store.py`, `src/indexing/persistence.py`, `src/indexing/pipeline.py`, `src/indexing/__init__.py`.
+- Storage/dependencies: `src/database/repositories.py`, `pyproject.toml`, `requirements.txt`.
+- Tests: `tests/test_text_chunking.py`, `tests/test_table_visual_chunking.py`, `tests/test_indexing.py`, `tests/test_stage3_pipeline.py`.
+
+### Actual validation results
+
+- Stage 3 focused suite: **13 passed, 0 failed**.
+- Full `python -m pytest -q`: **36 passed, 1 skipped, 0 failed**.
+- Skipped: live PostgreSQL integration because `TEST_DATABASE_URL` is not configured.
+- No BGE weights were downloaded and no GPU was used. Embedding, Chroma and PostgreSQL orchestration were tested with deterministic fakes; production adapters remain lazy.
+- No full-report reprocessing was performed because Stage 3 consumes the validated preprocessing JSON contract.
+
+### Known limitations
+
+- A real BGE model smoke test and persistent Chroma disk smoke test remain for a machine where model download/cache time is acceptable.
+- Live PostgreSQL idempotency remains unverified until `TEST_DATABASE_URL` is configured.
+- BM25, corpus-version reconciliation, retrieval, reranking and answer generation are later-phase work and were not implemented.
+
 ## Blockers and risks
 
 - [ ] Assessor guide not supplied.
@@ -154,7 +190,7 @@
 
 ## Integration checkpoints
 
-- [ ] Parsed artifact → chunking contract.
+- [x] Parsed artifact → chunking contract.
 - [ ] Child corpus → PostgreSQL/Chroma/BM25 version match.
 - [ ] PostgreSQL facts → cited R1 chart.
 - [ ] Hybrid retrieval → grounded R2 response/refusal.
