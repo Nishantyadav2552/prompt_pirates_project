@@ -2,8 +2,8 @@
 
 ## Current status
 
-- Phase: Phase 0 — requirements and architecture
-- Status: In progress; planning complete, source verification partially blocked
+- Phase: Phase 1 — project foundation
+- Status: Complete; unit-tested, live PostgreSQL integration pending environment
 - Last updated: 2026-11-30
 - Integration lead: Member 4
 
@@ -48,7 +48,7 @@
 ### Member 4 — integration, data, orchestration
 
 - [x] Freeze the preprocessing-side Pydantic/JSON contract; preserve downstream contract names.
-- [ ] Freeze the remaining Pydantic contracts and PostgreSQL schema/Psycopg pool.
+- [x] Freeze the remaining shared contracts and PostgreSQL schema/Psycopg pool.
 - [ ] Implement verified metric lookup, comparability checks, and calculations.
 - [ ] Implement bounded LangGraph routing and grounded LangChain generation.
 
@@ -68,6 +68,36 @@
 - [x] Inspected TCS and Infosys report structure/content and identified comparability risks.
 - [x] Defined the required PostgreSQL metric path and hybrid-RAG fallback under LangGraph.
 - [x] Defined five-member boundaries and R1-first/R2-second MVP sequencing.
+- [x] Completed Phase 1 settings, schemas, interfaces, PostgreSQL foundation, dependencies, and tests.
+
+## Phase 1 implementation record
+
+### Completed tasks
+
+- [x] Added Python project/dependency configuration and safe `.env.example` values.
+- [x] Added Pydantic Settings with validated PostgreSQL pool bounds and lazy cached loading.
+- [x] Implemented shared document, provenance, content, table, visual, chunk, financial fact, citation, and retrieval schemas.
+- [x] Preserved `ParsedDocument` v1.0 as canonical and `ProcessedDocument` as a compatibility alias.
+- [x] Added future-module Protocol interfaces without implementing later phases.
+- [x] Added lazy Psycopg 3 connection pooling with explicit open/close lifecycle.
+- [x] Added idempotent PostgreSQL DDL, constraints, foreign keys, JSONB fields, and lookup indexes.
+- [x] Added document, chunk, table, visual asset, metric-definition, and financial-fact repositories using parameterized SQL.
+- [x] Added the database initialization entry point.
+- [x] Preserved the existing root and health endpoints; removed unrelated placeholder item-route test expectations.
+
+### Changed files
+
+- Configuration: `pyproject.toml`, `requirements.txt`, `.env.example`, `.gitignore`.
+- Shared foundation: `src/settings.py`, `src/interfaces.py`, `src/schemas/`.
+- PostgreSQL foundation: `sql/001_initial.sql`, `src/database/`, `scripts/initialize_db.py`.
+- Tests: `test_main.py`, `tests/test_settings.py`, `tests/test_schemas.py`, `tests/test_database_foundation.py`, `tests/test_database_integration.py`.
+
+### Test results
+
+- `pytest -q`: **12 passed, 1 skipped, 0 failed**.
+- Skipped: live schema idempotency test because `TEST_DATABASE_URL` is not configured.
+- `python -m compileall -q src scripts`: passed.
+- Non-blocking warning: installed FastAPI test client reports an upstream `httpx`/Starlette deprecation warning.
 
 ## Blockers and risks
 
@@ -76,7 +106,8 @@
 - [ ] HCLTech full PDF must be downloaded and parser-tested locally.
 - [ ] Final R1 metric must be verified as definitionally comparable across all reports.
 - [ ] Organizer must clarify conflicting 4:00 pm and 6:30 pm submission/code-freeze references.
-- [ ] Existing tests expect `/items` endpoints absent from the placeholder `main.py`; resolve deliberately when Phase 1 replaces the prototype.
+- [x] Resolved the placeholder `/items` test mismatch by removing unrelated expectations while preserving working root/health behavior.
+- [ ] Configure `TEST_DATABASE_URL` and run the live PostgreSQL integration test before declaring database integration verified.
 
 ## Integration checkpoints
 

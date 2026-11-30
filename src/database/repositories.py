@@ -1,0 +1,286 @@
+"""Thin parameterized repositories for authoritative foundation storage."""
+
+from collections.abc import Sequence
+from typing import Any
+
+from psycopg.types.json import Jsonb
+from psycopg_pool import ConnectionPool
+
+from src.schemas import (
+    Chunk,
+    DocumentRecord,
+    FinancialFact,
+    MetricDefinition,
+    ParentChunk,
+    ParsedTable,
+)
+from src.schemas.document import IngestionStatus
+
+
+DOCUMENT_COLUMNS = """
+document_id, company_id, company_name, report_title, report_year,
+reporting_period_start, reporting_period_end, original_filename, source_url,
+local_file_path, file_sha256, page_count, parser_name, parser_version,
+parser_config_hash, ingestion_status
+"""
+
+
+class DocumentRepository:
+    def __init__(self, pool: ConnectionPool) -> None:
+        self.pool = pool
+
+    def create(self, document: DocumentRecord) -> DocumentRecord:
+        values = document.model_dump(mode="json")
+        with self.pool.connection() as conn:
+            row = conn.execute(
+                f"""INSERT INTO documents ({DOCUMENT_COLUMNS})
+                VALUES (%(document_id)s, %(company_id)s, %(company_name)s, %(report_title)s,
+                        %(report_year)s, %(reporting_period_start)s, %(reporting_period_end)s,
+                        %(original_filename)s, %(source_url)s, %(local_file_path)s,
+                        %(file_sha256)s, %(page_count)s, %(parser_name)s, %(parser_version)s,
+                        %(parser_config_hash)s, %(ingestion_status)s)
+                RETURNING {DOCUMENT_COLUMNS}""",
+                values,
+            ).fetchone()
+        return DocumentRecord.model_validate(row)
+
+    def get(self, document_id: str) -> DocumentRecord | None:
+        with self.pool.connection() as conn:
+            row = conn.execute(
+                f"SELECT {DOCUMENT_COLUMNS} FROM documents WHERE document_id = %s",
+                (document_id,),
+            ).fetchone()
+        return DocumentRecord.model_validate(row) if row else None
+
+    def list(self, company_id: str | None = None) -> list[DocumentRecord]:
+        with self.pool.connection() as conn:
+            if company_id:
+                rows = conn.execute(
+                    f"SELECT {DOCUMENT_COLUMNS} FROM documents WHERE company_id = %s ORDER BY report_year",
+                    (company_id,),
+                ).fetchall()
+            else:
+                rows = conn.execute(
+                    f"SELECT {DOCUMENT_COLUMNS} FROM documents ORDER BY company_id, report_year"
+                ).fetchall()
+        return [DocumentRecord.model_validate(row) for row in rows]
+
+    def update_status(self, document_id: str, status: IngestionStatus) -> bool:
+        with self.pool.connection() as conn:
+            result = conn.execute(
+                """UPDATE documents SET ingestion_status = %s, updated_at = now()
+                WHERE document_id = %s""",
+                (status.value, document_id),
+            )
+        return result.rowcount == 1
+
+
+class ChunkRepository:
+    def __init__(self, pool: ConnectionPool) -> None:
+        self.pool = pool
+
+    def insert_parents(self, parents: Sequence[ParentChunk]) -> None:
+        rows = [
+            (
+                item.parent_id,
+                item.document_id,
+                item.parent_type,
+                item.section_id,
+                item.content,
+                Jsonb(item.structured_content) if item.structured_content is not None else None,
+                Jsonb([source.model_dump(mode="json") for source in item.provenance]),
+            )
+            for item in parents
+        ]
+        if not rows:
+            return
+        with self.pool.connection() as conn:
+            with conn.cursor() as cursor:
+                cursor.executemany(
+                    """INSERT INTO parent_chunks
+                    (parent_id, document_id, parent_type, section_id, content, structured_content, provenance)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s)""",
+                    rows,
+                )
+
+    def insert_children(self, children: Sequence[Chunk]) -> None:
+        rows = [
+            (
+                item.chunk_id,
+                item.document_id,
+                item.parent_id,
+                item.company_id,
+                item.company_name,
+                item.report_year,
+                item.chunk_type,
+                item.section_id,
+                item.section,
+                item.content,
+                item.embedding_text,
+                item.page_start,
+                item.page_end,
+                item.table_id,
+                item.reporting_scope,
+                Jsonb([source.model_dump(mode="json") for source in item.provenance]),
+                Jsonb(item.metadata),
+            )
+            for item in children
+        ]
+        if not rows:
+            return
+        with self.pool.connection() as conn:
+            with conn.cursor() as cursor:
+                cursor.executemany(
+                    """INSERT INTO child_chunks
+                    (chunk_id, document_id, parent_id, company_id, company_name, report_year,
+                     chunk_type, section_id, section, content, embedding_text, page_start,
+                     page_end, table_id, reporting_scope, provenance, metadata)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
+                    rows,
+                )
+
+    def get_parent(self, parent_id: str) -> dict[str, Any] | None:
+        with self.pool.connection() as conn:
+            return conn.execute(
+                "SELECT * FROM parent_chunks WHERE parent_id = %s", (parent_id,)
+            ).fetchone()
+
+    def get_child(self, chunk_id: str) -> dict[str, Any] | None:
+        with self.pool.connection() as conn:
+            return conn.execute(
+                "SELECT * FROM child_chunks WHERE chunk_id = %s", (chunk_id,)
+            ).fetchone()
+
+
+class TableRepository:
+    def __init__(self, pool: ConnectionPool) -> None:
+        self.pool = pool
+
+    def create(self, document_id: str, table: ParsedTable, parent_id: str | None = None) -> None:
+        pages = [source.pdf_page for source in table.provenance]
+        with self.pool.connection() as conn:
+            conn.execute(
+                """INSERT INTO report_tables
+                (table_id, document_id, parent_id, title, caption, structured_table,
+                 reporting_scope, page_start, page_end)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)""",
+                (
+                    table.table_id,
+                    document_id,
+                    parent_id,
+                    table.title,
+                    table.caption,
+                    Jsonb(table.model_dump(mode="json")),
+                    table.reporting_scope.value,
+                    min(pages),
+                    max(pages),
+                ),
+            )
+
+    def list_by_document(self, document_id: str) -> list[dict[str, Any]]:
+        with self.pool.connection() as conn:
+            return conn.execute(
+                "SELECT * FROM report_tables WHERE document_id = %s ORDER BY page_start, table_id",
+                (document_id,),
+            ).fetchall()
+
+
+class VisualAssetRepository:
+    def __init__(self, pool: ConnectionPool) -> None:
+        self.pool = pool
+
+    def create(self, asset: dict[str, Any]) -> None:
+        with self.pool.connection() as conn:
+            conn.execute(
+                """INSERT INTO visual_assets
+                (asset_id, document_id, section_id, asset_type, title, caption,
+                 available_labels, asset_path, asset_sha256, interpretation_status,
+                 provenance, metadata)
+                VALUES (%(asset_id)s, %(document_id)s, %(section_id)s, %(asset_type)s,
+                        %(title)s, %(caption)s, %(available_labels)s, %(asset_path)s,
+                        %(asset_sha256)s, %(interpretation_status)s, %(provenance)s, %(metadata)s)""",
+                {
+                    **asset,
+                    "available_labels": Jsonb(asset.get("available_labels", [])),
+                    "provenance": Jsonb(asset["provenance"]),
+                    "metadata": Jsonb(asset.get("metadata", {})),
+                },
+            )
+
+    def list_by_document(self, document_id: str) -> list[dict[str, Any]]:
+        with self.pool.connection() as conn:
+            return conn.execute(
+                "SELECT * FROM visual_assets WHERE document_id = %s ORDER BY asset_type, asset_id",
+                (document_id,),
+            ).fetchall()
+
+
+class MetricRepository:
+    def __init__(self, pool: ConnectionPool) -> None:
+        self.pool = pool
+
+    def upsert_definition(self, metric: MetricDefinition) -> None:
+        with self.pool.connection() as conn:
+            conn.execute(
+                """INSERT INTO metric_definitions
+                (metric_id, canonical_name, aliases, description, expected_currency,
+                 expected_unit, expected_scale)
+                VALUES (%s, %s, %s, %s, %s, %s, %s)
+                ON CONFLICT (metric_id) DO UPDATE SET
+                    canonical_name = EXCLUDED.canonical_name,
+                    aliases = EXCLUDED.aliases,
+                    description = EXCLUDED.description,
+                    expected_currency = EXCLUDED.expected_currency,
+                    expected_unit = EXCLUDED.expected_unit,
+                    expected_scale = EXCLUDED.expected_scale,
+                    updated_at = now()""",
+                (
+                    metric.metric_id,
+                    metric.canonical_name,
+                    Jsonb(metric.aliases),
+                    metric.description,
+                    metric.expected_currency,
+                    metric.expected_unit,
+                    metric.expected_scale,
+                ),
+            )
+
+    def insert_fact(self, fact: FinancialFact) -> None:
+        data = fact.model_dump(mode="python")
+        data["provenance"] = Jsonb(
+            [source.model_dump(mode="json") for source in fact.provenance]
+        )
+        with self.pool.connection() as conn:
+            conn.execute(
+                """INSERT INTO financial_facts
+                (fact_id, metric_id, document_id, company_id, source_chunk_id,
+                 original_metric_label, original_value, normalized_value, currency,
+                 unit, scale, financial_period, period_start, period_end, reporting_scope,
+                 accounting_basis, adjustment_basis, verification_status, provenance)
+                VALUES (%(fact_id)s, %(metric_id)s, %(document_id)s, %(company_id)s,
+                        %(source_chunk_id)s, %(original_metric_label)s, %(original_value)s,
+                        %(normalized_value)s, %(currency)s, %(unit)s, %(scale)s,
+                        %(financial_period)s, %(period_start)s, %(period_end)s,
+                        %(reporting_scope)s, %(accounting_basis)s, %(adjustment_basis)s,
+                        %(verification_status)s, %(provenance)s)""",
+                data,
+            )
+
+    def lookup_facts(
+        self,
+        company_id: str,
+        metric_id: str,
+        financial_period: str | None = None,
+        reporting_scope: str | None = None,
+    ) -> list[dict[str, Any]]:
+        clauses = ["company_id = %s", "metric_id = %s", "verification_status = 'verified'"]
+        params: list[Any] = [company_id, metric_id]
+        if financial_period:
+            clauses.append("financial_period = %s")
+            params.append(financial_period)
+        if reporting_scope:
+            clauses.append("reporting_scope = %s")
+            params.append(reporting_scope)
+        query = "SELECT * FROM financial_facts WHERE " + " AND ".join(clauses)
+        with self.pool.connection() as conn:
+            return conn.execute(query, params).fetchall()
