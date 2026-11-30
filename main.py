@@ -1,7 +1,13 @@
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 
-app = FastAPI(title="Simple FastAPI Server", version="0.1.0")
+from app.routers.metrics import router as metrics_router
+
+app = FastAPI(
+    title="Indian IT Annual Report Intelligence API",
+    version="1.0.0",
+)
+app.include_router(metrics_router)
 
 
 class Item(BaseModel):
