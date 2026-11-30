@@ -32,6 +32,12 @@ class Settings(BaseSettings):
     enable_dense_retrieval: bool = False
     enable_cross_encoder: bool = False
 
+    # LLM settings — leave blank to use the deterministic fallback generator
+    openrouter_api_key: str | None = None
+    openai_api_key: str | None = None
+    llm_model: str = "openai/gpt-4o-mini"
+    llm_temperature: float = Field(default=0.0, ge=0.0, le=2.0)
+
     @model_validator(mode="after")
     def validate_pool_bounds(self) -> "Settings":
         if self.db_pool_min_size > self.db_pool_max_size:
