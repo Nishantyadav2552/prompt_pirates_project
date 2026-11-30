@@ -19,6 +19,7 @@ dependencies = [
   "docling>=2.50,<3",
   "sentence-transformers>=3.3,<6",
   "chromadb>=1.0,<2",
+  "langgraph>=1.0,<2",
 ]
 
 [project.optional-dependencies]

@@ -2,8 +2,8 @@
 
 ## Current status
 
-- Phase: Phase 5 — financial metric extraction, normalization and lookup
-- Status: Complete with deterministic validation and offline semantic/LLM tests
+- Phase: Phase 6 — LangGraph query orchestration
+- Status: Complete with bounded routing and offline grounded-generation tests
 - Last updated: 2026-11-30
 - Integration lead: Member 4
 
@@ -51,7 +51,7 @@
 - [x] Freeze the preprocessing-side Pydantic/JSON contract; preserve downstream contract names.
 - [x] Freeze the remaining shared contracts and PostgreSQL schema/Psycopg pool.
 - [x] Implement verified metric lookup, comparability checks, and calculations.
-- [ ] Implement bounded LangGraph routing and grounded LangChain generation.
+- [x] Implement bounded LangGraph routing and grounded structured generation.
 
 ### Member 5 — API, UI, demo
 
@@ -74,6 +74,7 @@
 - [x] Completed hierarchical chunking and PostgreSQL/BGE/Chroma indexing without starting retrieval.
 - [x] Completed bounded hybrid retrieval without implementing answer generation or LangGraph.
 - [x] Completed financial extraction, normalization, lookup and R1-ready comparison data without implementing UI or LangGraph.
+- [x] Completed bounded two-pipeline LangGraph orchestration without implementing API or UI.
 
 ## Phase 1 implementation record
 
@@ -254,6 +255,43 @@
 - Live PostgreSQL candidate/fact persistence remains unverified until `TEST_DATABASE_URL` is configured and the schema is initialized.
 - LangGraph orchestration, final answer generation, FastAPI/UI and Plotly rendering remain intentionally unimplemented.
 
+## Phase 6 LangGraph orchestration record
+
+### Completed tasks
+
+- [x] Added an acyclic LangGraph `StateGraph` with `TypedDict` state and Pydantic validation at request, planning, lookup, retrieval, generation and response boundaries.
+- [x] Added deterministic query decomposition for company, fiscal period, canonical metric, scope, intent and requested calculation.
+- [x] Routed numerical queries through the existing PostgreSQL metric lookup and qualitative queries directly through the existing hybrid retriever.
+- [x] Sent only unresolved numerical company/metric/period targets to RAG; mixed queries merge structured facts and narrative evidence.
+- [x] Added evidence/citation merging and deduplication without duplicating lookup, BM25, dense, RRF, reranking or parent-context logic.
+- [x] Added deterministic `Decimal` calculations with compatibility and zero-denominator checks.
+- [x] Added trusted Python citation resolution from document/chunk provenance; generation cannot invent report pages.
+- [x] Added one-call structured generation plus a safe deterministic local generator, claim-to-evidence validation and unsupported-number rejection.
+- [x] Added exact `Not found in the reports.` refusal, partial-answer reporting and separate `system_error` handling.
+- [x] Kept the graph bounded: no agent loops, retries, autonomous subgraphs or repeated model calls.
+
+### Changed files
+
+- Dependencies: `pyproject.toml`, `requirements.txt` (`langgraph`).
+- Orchestration: `src/orchestration/models.py`, `src/orchestration/state.py`, `src/orchestration/analysis.py`, `src/orchestration/citations.py`, `src/orchestration/generation.py`, `src/orchestration/graph.py`, `src/orchestration/__init__.py`.
+- Tests: `tests/test_orchestration_graph.py`.
+
+### Actual validation results
+
+- Phase 6 orchestration suite: **6 passed, 0 failed**.
+- Full `python -m pytest -q`: **69 passed, 1 skipped, 0 failed**.
+- `python -m compileall -q src scripts`: passed.
+- Skipped: live PostgreSQL integration because `TEST_DATABASE_URL` is not configured.
+- Tests cover metric-only, RAG-only, unresolved-target fallback, mixed, deterministic-calculation, unanswerable and service-failure behavior.
+- All generation, lookup and retrieval services used deterministic fakes/local adapters; no API calls, downloads or GPU work were performed.
+
+### Known limitations
+
+- The final five report-backed demo questions still require complete TCS, Infosys and HCLTech ingestion/indexing and measured evidence review.
+- No external LLM provider is configured; `StructuredLLMGenerator` is an injected validated adapter and the local deterministic generator is the safe default.
+- Live PostgreSQL/Chroma orchestration has not been exercised because populated indexes and `TEST_DATABASE_URL` are unavailable.
+- FastAPI, Streamlit and Plotly remain intentionally outside this phase.
+
 ## Blockers and risks
 
 - [ ] Assessor guide not supplied.
@@ -270,7 +308,7 @@
 - [x] Parsed artifact → chunking contract.
 - [ ] Child corpus → PostgreSQL/Chroma/BM25 version match (stable IDs implemented; live reconciliation pending).
 - [ ] PostgreSQL facts → cited R1 chart (comparison contract complete; three verified report facts and Plotly pending).
-- [ ] Hybrid retrieval → grounded R2 response/refusal.
+- [x] Hybrid retrieval → grounded R2 response/refusal contract (real three-report demo evidence pending).
 - [ ] LangGraph → FastAPI → Streamlit end-to-end.
 - [ ] Three tested iteration commits plus final README/REPORT review.
 
