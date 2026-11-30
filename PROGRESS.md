@@ -2,8 +2,8 @@
 
 ## Current status
 
-- Phase: Phase 3 — chunking, embedding and indexing
-- Status: Complete for the requested PostgreSQL/BGE/Chroma scope with offline model tests
+- Phase: Phase 4 — hybrid retrieval
+- Status: Complete with offline model tests and graceful RRF-only fallback
 - Last updated: 2026-11-30
 - Integration lead: Member 4
 
@@ -37,13 +37,13 @@
 
 - [x] Implement parent-child narrative, table-row and visual-evidence chunks.
 - [x] Build lazy BGE-small embedding and persistent Chroma indexing over stable child IDs.
-- [ ] Add versioned BM25 over the identical child IDs in the retrieval phase.
+- [x] Add versioned BM25 over the identical child IDs in the retrieval phase.
 - [ ] Reconcile PostgreSQL, Chroma, and BM25 corpus versions.
 
 ### Member 3 — retrieval
 
-- [ ] Implement filtered dense/BM25 retrieval, RRF, and cross-encoder reranking.
-- [ ] Implement parent lookup and per-company evidence coverage.
+- [x] Implement filtered dense/BM25 retrieval, RRF, and cross-encoder reranking.
+- [x] Implement parent lookup and per-company evidence coverage.
 - [ ] Evaluate retrieval for the five demo questions.
 
 ### Member 4 — integration, data, orchestration
@@ -72,6 +72,7 @@
 - [x] Completed Phase 1 settings, schemas, interfaces, PostgreSQL foundation, dependencies, and tests.
 - [x] Completed the document preprocessing pipeline without starting chunking or retrieval.
 - [x] Completed hierarchical chunking and PostgreSQL/BGE/Chroma indexing without starting retrieval.
+- [x] Completed bounded hybrid retrieval without implementing answer generation or LangGraph.
 
 ## Phase 1 implementation record
 
@@ -177,6 +178,42 @@
 - Live PostgreSQL idempotency remains unverified until `TEST_DATABASE_URL` is configured.
 - BM25, corpus-version reconciliation, retrieval, reranking and answer generation are later-phase work and were not implemented.
 
+## Phase 4 hybrid retrieval record
+
+### Completed tasks
+
+- [x] Added Chroma dense retrieval using the long-lived Stage 3 BGE embedder with scalar metadata filters and cosine similarity scores.
+- [x] Added deterministic, versioned BM25 over the same stable child chunk IDs.
+- [x] Added company, report year, document, content type, reporting scope and financial-period filtering.
+- [x] Added rank-only RRF with a configurable constant of 60 while preserving dense and sparse ranks/scores.
+- [x] Added lazy, load-once `cross-encoder/ms-marco-MiniLM-L-6-v2` reranking for 15–20 fused candidates.
+- [x] Added a graceful, observable RRF-only fallback when the cross-encoder cannot load or predict.
+- [x] Added PostgreSQL-authoritative child reconstruction and bounded parent-context expansion after reranking.
+- [x] Added overlapping-evidence deduplication, citation preservation and round-robin multi-company coverage.
+- [x] Added structured `HybridRetrievalResult` output with evidence scores, child/parent IDs, citations, parent contexts and fallback status.
+
+### Changed files
+
+- Retrieval: `src/retrieval/config.py`, `src/retrieval/models.py`, `src/retrieval/sparse.py`, `src/retrieval/dense.py`, `src/retrieval/fusion.py`, `src/retrieval/reranker.py`, `src/retrieval/context.py`, `src/retrieval/pipeline.py`, `src/retrieval/__init__.py`.
+- PostgreSQL lookup: `src/database/repositories.py`.
+- Tests: `tests/test_sparse_retrieval.py`, `tests/test_dense_retrieval.py`, `tests/test_retrieval_ranking.py`, `tests/test_retrieval_pipeline.py`.
+
+### Actual validation results
+
+- Stage 4 focused suite: **15 passed, 0 failed**.
+- Full `python -m pytest -q`: **51 passed, 1 skipped, 0 failed**.
+- `python -m compileall -q src scripts`: passed.
+- Skipped: live PostgreSQL integration because `TEST_DATABASE_URL` is not configured.
+- Representative mocked financial and qualitative queries exercised ranking and filters across TCS, Infosys and HCLTech fixtures.
+- No BGE or cross-encoder weights were downloaded and no GPU was used. Model and Chroma behavior was tested with deterministic fakes.
+
+### Known limitations
+
+- Real-model relevance quality has not been measured; a cached CPU/GPU model smoke test is deferred to a suitable machine.
+- Live Chroma/PostgreSQL corpus reconciliation remains unverified without populated indexes and `TEST_DATABASE_URL`.
+- The five final demo questions cannot be evaluated until all three annual reports are ingested and indexed.
+- Metric extraction, LangGraph routing and final answer generation remain intentionally unimplemented.
+
 ## Blockers and risks
 
 - [ ] Assessor guide not supplied.
@@ -191,7 +228,7 @@
 ## Integration checkpoints
 
 - [x] Parsed artifact → chunking contract.
-- [ ] Child corpus → PostgreSQL/Chroma/BM25 version match.
+- [ ] Child corpus → PostgreSQL/Chroma/BM25 version match (stable IDs implemented; live reconciliation pending).
 - [ ] PostgreSQL facts → cited R1 chart.
 - [ ] Hybrid retrieval → grounded R2 response/refusal.
 - [ ] LangGraph → FastAPI → Streamlit end-to-end.

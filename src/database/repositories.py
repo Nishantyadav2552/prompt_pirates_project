@@ -175,6 +175,32 @@ class ChunkRepository:
                 "SELECT * FROM child_chunks WHERE chunk_id = %s", (chunk_id,)
             ).fetchone()
 
+    def get_children(self, chunk_ids: Sequence[str]) -> list[dict[str, Any]]:
+        """Fetch authoritative child records while preserving requested order."""
+
+        if not chunk_ids:
+            return []
+        with self.pool.connection() as conn:
+            rows = conn.execute(
+                "SELECT * FROM child_chunks WHERE chunk_id = ANY(%s)",
+                (list(chunk_ids),),
+            ).fetchall()
+        by_id = {row["chunk_id"]: row for row in rows}
+        return [by_id[chunk_id] for chunk_id in chunk_ids if chunk_id in by_id]
+
+    def get_parents(self, parent_ids: Sequence[str]) -> list[dict[str, Any]]:
+        """Fetch bounded parent context while preserving requested order."""
+
+        if not parent_ids:
+            return []
+        with self.pool.connection() as conn:
+            rows = conn.execute(
+                "SELECT * FROM parent_chunks WHERE parent_id = ANY(%s)",
+                (list(parent_ids),),
+            ).fetchall()
+        by_id = {row["parent_id"]: row for row in rows}
+        return [by_id[parent_id] for parent_id in parent_ids if parent_id in by_id]
+
 
 class TableRepository:
     def __init__(self, pool: ConnectionPool) -> None:
